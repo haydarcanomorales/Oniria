@@ -102,6 +102,11 @@ export default function Inicio({ navigation }) {
   const topEmotion = emotionSummary.dominantEmotion;
   const progressValue = Math.min(dreams.length / DEEP_PATTERN_GOAL, 1);
   const hasDeepPatternGoal = dreams.length >= DEEP_PATTERN_GOAL;
+  const betaOfferAvailable = Boolean(
+    !subscription.isGuest &&
+    !subscription.isPremium &&
+    subscription.accessStatus?.betaProgram?.canActivate
+  );
 
   const startInterpretation = () => {
     trackProductEvent('home_primary_cta_clicked', {
@@ -109,6 +114,11 @@ export default function Inicio({ navigation }) {
       monthlyDreams: dreamsThisMonth.length,
     });
     navigation.navigate('NuevoSueno');
+  };
+
+  const openChineseHoroscope = () => {
+    trackProductEvent('chinese_horoscope_opened', { source: 'home' });
+    navigation.navigate('HoroscopoChino');
   };
 
   if (loading) {
@@ -142,14 +152,9 @@ export default function Inicio({ navigation }) {
             <AppIcon name="sparkles" size={16} color={colors.lavender} />
             <Text style={styles.heroEyebrow}>{getGreeting()}</Text>
           </View>
-          <Text style={styles.heroTitle}>
-            {dreams.length
-              ? '¿Qué soñaste esta vez?'
-              : 'Interpreta tu primer sueño.'}
-          </Text>
+          <Text style={styles.heroTitle}>¿Qué quieres explorar hoy?</Text>
           <Text style={styles.heroText}>
-            Cuéntanos lo que recuerdes y recibe una lectura orientativa en unos
-            instantes.
+            Mira hacia lo que soñaste o abre una lectura simbólica de tus ciclos.
           </Text>
 
           <TouchableOpacity
@@ -161,7 +166,45 @@ export default function Inicio({ navigation }) {
             <Text style={styles.heroActionText}>Interpretar un sueño</Text>
             <AppIcon name="arrowRight" size={19} color="#172033" />
           </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.heroSecondaryAction}
+            onPress={openChineseHoroscope}
+            accessibilityRole="button"
+            accessibilityLabel="Consultar horóscopo chino"
+          >
+            <View style={styles.heroSecondaryCopy}>
+              <Text style={styles.heroSecondaryTitle}>Horóscopo chino</Text>
+              <Text style={styles.heroSecondaryText}>
+                Carta general y lectura de hoy
+              </Text>
+            </View>
+            <AppIcon name="arrowRight" size={19} color={colors.lavender} />
+          </TouchableOpacity>
         </View>
+
+        {betaOfferAvailable && (
+          <TouchableOpacity
+            style={styles.betaPrompt}
+            onPress={() => subscription.showPaywall('closed-beta')}
+            accessibilityRole="button"
+            accessibilityLabel="Activar Premium gratis durante la prueba cerrada"
+          >
+            <View style={styles.betaPromptIcon}>
+              <AppIcon name="sparkles" size={19} color={colors.primary} />
+            </View>
+            <View style={styles.betaPromptCopy}>
+              <Text style={styles.betaPromptEyebrow}>PRUEBA CERRADA</Text>
+              <Text style={styles.betaPromptTitle}>
+                Prueba Premium gratis durante esta fase
+              </Text>
+              <Text style={styles.betaPromptText}>
+                Sin cobro ni renovación. Actívalo solo si quieres explorar la
+                experiencia completa.
+              </Text>
+            </View>
+            <AppIcon name="arrowRight" size={18} color={colors.primary} />
+          </TouchableOpacity>
+        )}
 
         {!dreams.length ? (
           <View style={styles.firstInterpretationCard}>
@@ -375,6 +418,61 @@ const createStyles = colors => StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   heroActionText: { color: '#172033', fontSize: 16, fontWeight: '800' },
+  heroSecondaryAction: {
+    alignItems: 'center',
+    borderColor: colors.lavender,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: spacing.sm,
+    minHeight: 58,
+    paddingHorizontal: spacing.lg,
+  },
+  heroSecondaryCopy: { flex: 1, marginRight: spacing.md },
+  heroSecondaryTitle: { color: colors.white, fontSize: 15, fontWeight: '800' },
+  heroSecondaryText: { color: '#D0D5DD', fontSize: 11, marginTop: 3 },
+  betaPrompt: {
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+    padding: spacing.lg,
+  },
+  betaPromptIcon: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    height: 40,
+    justifyContent: 'center',
+    marginRight: spacing.md,
+    width: 40,
+  },
+  betaPromptCopy: {
+    flex: 1,
+    marginRight: spacing.sm,
+  },
+  betaPromptEyebrow: {
+    color: colors.primary,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+  betaPromptTitle: {
+    color: colors.ink,
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  betaPromptText: {
+    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 3,
+  },
   firstInterpretationCard: {
     alignItems: 'flex-start',
     backgroundColor: colors.primarySoft,

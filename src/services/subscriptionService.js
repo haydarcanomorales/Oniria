@@ -14,23 +14,43 @@ const getAccessStatusCallable = createProtectedCallable(
   'getAccessStatus',
   { timeout: 30000 }
 );
+const activateClosedBetaAccessCallable = createProtectedCallable(
+  'activateClosedBetaAccess',
+  { timeout: 30000 }
+);
 
 let configuredAppUserId = null;
 
+const getDevelopmentApiKey = () =>
+  __DEV__ ? process.env.EXPO_PUBLIC_REVENUECAT_TEST_API_KEY || '' : '';
+
+const sanitizeApiKeyForRuntime = (apiKey) => {
+  const normalizedApiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+
+  if (!normalizedApiKey) return '';
+
+  if (!__DEV__ && normalizedApiKey.startsWith('test_')) {
+    console.error(
+      'RevenueCat no se configuró: una compilación de producción no puede usar una clave de prueba.'
+    );
+    return '';
+  }
+
+  return normalizedApiKey;
+};
+
 const getPlatformApiKey = () => {
   if (Platform.OS === 'ios') {
-    return (
+    return sanitizeApiKeyForRuntime(
       process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY ||
-      process.env.EXPO_PUBLIC_REVENUECAT_TEST_API_KEY ||
-      ''
+        getDevelopmentApiKey()
     );
   }
 
   if (Platform.OS === 'android') {
-    return (
+    return sanitizeApiKeyForRuntime(
       process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY ||
-      process.env.EXPO_PUBLIC_REVENUECAT_TEST_API_KEY ||
-      ''
+        getDevelopmentApiKey()
     );
   }
 
@@ -115,5 +135,11 @@ export const syncRevenueCatSubscription = async () => {
 export const loadAccessStatus = async () => {
   const installationId = await getInstallationId();
   const result = await getAccessStatusCallable({ installationId });
+  return result.data;
+};
+
+export const activateClosedBetaAccess = async () => {
+  const installationId = await getInstallationId();
+  const result = await activateClosedBetaAccessCallable({ installationId });
   return result.data;
 };

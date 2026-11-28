@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -18,19 +15,9 @@ import {
   getDreamInterpretation,
   getDreamTimestamp,
 } from '../domain/dreams';
-import {
-  loadSavedDreams,
-  updateDreamRecordById,
-} from '../services/dreamRepository';
-import { trackProductEvent } from '../services/productAnalytics';
+import { loadSavedDreams } from '../services/dreamRepository';
 import { radii, screenPadding, spacing, typography } from '../theme/tokens';
 import { useAppTheme, useThemeStyles } from '../theme/ThemeContext';
-
-const RESONANCE_OPTIONS = [
-  { value: 'resuena', label: 'Me representa' },
-  { value: 'parcial', label: 'En parte' },
-  { value: 'no_resuena', label: 'No me representa' },
-];
 
 export default function DreamDetail({ navigation, route }) {
   const { colors } = useAppTheme();
@@ -39,9 +26,6 @@ export default function DreamDetail({ navigation, route }) {
   const dreamId = route.params?.dreamId;
   const [dream, setDream] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [reflection, setReflection] = useState('');
-  const [resonance, setResonance] = useState('');
-  const [status, setStatus] = useState('');
 
   useEffect(() => {
     const loadDream = async () => {
@@ -49,8 +33,6 @@ export default function DreamDetail({ navigation, route }) {
         const dreams = await loadSavedDreams();
         const selectedDream = dreams.find(item => getDreamId(item) === dreamId);
         setDream(selectedDream || null);
-        setReflection(selectedDream?.personalReflection || '');
-        setResonance(selectedDream?.resonance || '');
       } finally {
         setLoading(false);
       }
@@ -60,28 +42,6 @@ export default function DreamDetail({ navigation, route }) {
     const unsubscribe = navigation.addListener('focus', loadDream);
     return unsubscribe;
   }, [dreamId, navigation]);
-
-  const saveReflection = async () => {
-    if (!dreamId || (!reflection.trim() && !resonance)) return;
-    setStatus('saving');
-
-    try {
-      const updated = await updateDreamRecordById(dreamId, {
-        personalReflection: reflection.trim(),
-        resonance,
-        reflectionUpdatedAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-      setDream(updated || dream);
-      setStatus(updated ? 'saved' : 'error');
-      if (updated) {
-        trackProductEvent('reflection_saved', { source: 'dream-detail' });
-      }
-    } catch (error) {
-      console.error('Error actualizando la reflexión:', error);
-      setStatus('error');
-    }
-  };
 
   if (loading) {
     return (
@@ -103,15 +63,11 @@ export default function DreamDetail({ navigation, route }) {
   const createdAt = new Date(getDreamTimestamp(dream));
 
   return (
-    <KeyboardAvoidingView
-      style={styles.keyboardView}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
     >
-      <ScrollView
-        style={styles.screen}
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
-      >
         <Text style={styles.eyebrow}>
           {createdAt.toLocaleDateString('es-ES', {
             day: 'numeric',
@@ -172,73 +128,7 @@ export default function DreamDetail({ navigation, route }) {
           </View>
         )}
 
-        <View style={styles.reflectionSection}>
-          <Text style={styles.eyebrow}>TU VOZ IMPORTA</Text>
-          <Text style={styles.sectionTitle}>¿Qué te deja este sueño?</Text>
-          <Text style={styles.sectionHint}>
-            La lectura es solo una hipótesis. Conserva aquello que tenga sentido para ti.
-          </Text>
-
-          <View style={styles.resonanceRow}>
-            {RESONANCE_OPTIONS.map(option => {
-              const selected = resonance === option.value;
-              return (
-                <TouchableOpacity
-                  key={option.value}
-                  style={[styles.resonanceChip, selected && styles.resonanceChipSelected]}
-                  onPress={() => {
-                    setResonance(selected ? '' : option.value);
-                    setStatus('');
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.resonanceText,
-                      selected && styles.resonanceTextSelected,
-                    ]}
-                  >
-                    {option.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <TextInput
-            style={styles.reflectionInput}
-            value={reflection}
-            onChangeText={text => {
-              setReflection(text);
-              setStatus('');
-            }}
-            placeholder="Escribe algo que quieras recordar..."
-            placeholderTextColor={colors.subtle}
-            multiline
-            textAlignVertical="top"
-          />
-
-          <TouchableOpacity
-            style={[
-              styles.saveButton,
-              !reflection.trim() && !resonance && styles.saveButtonDisabled,
-            ]}
-            disabled={status === 'saving' || (!reflection.trim() && !resonance)}
-            onPress={saveReflection}
-          >
-            <Text style={styles.saveButtonText}>
-              {status === 'saving' ? 'Guardando...' : 'Guardar reflexión'}
-            </Text>
-          </TouchableOpacity>
-
-          {status === 'saved' ? (
-            <Text style={styles.successText}>Tu reflexión está guardada.</Text>
-          ) : null}
-          {status === 'error' ? (
-            <Text style={styles.errorText}>No se pudo guardar. Inténtalo de nuevo.</Text>
-          ) : null}
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    </ScrollView>
   );
 }
 
@@ -274,7 +164,6 @@ const createMarkdownStyles = colors => ({
 });
 
 const createStyles = colors => StyleSheet.create({
-  keyboardView: { flex: 1 },
   screen: { backgroundColor: colors.background, flex: 1 },
   container: {
     paddingBottom: 48,
@@ -333,11 +222,6 @@ const createStyles = colors => StyleSheet.create({
     color: colors.ink,
     marginTop: 5,
   },
-  sectionHint: {
-    ...typography.body,
-    color: colors.muted,
-    marginTop: spacing.sm,
-  },
   manualBlock: {
     alignItems: 'flex-start',
     backgroundColor: colors.primarySoft,
@@ -372,65 +256,5 @@ const createStyles = colors => StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     marginRight: 5,
-  },
-  reflectionSection: {
-    borderTopColor: colors.line,
-    borderTopWidth: 1,
-    marginTop: spacing.xxxl,
-    paddingTop: spacing.xxxl,
-  },
-  resonanceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.lg,
-  },
-  resonanceChip: {
-    backgroundColor: colors.surface,
-    borderColor: colors.line,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 9,
-  },
-  resonanceChipSelected: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  resonanceText: { color: colors.ink, fontSize: 12, fontWeight: '700' },
-  resonanceTextSelected: { color: colors.white },
-  reflectionInput: {
-    backgroundColor: colors.surface,
-    borderColor: colors.line,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    color: colors.ink,
-    fontSize: 15,
-    lineHeight: 22,
-    marginTop: spacing.lg,
-    minHeight: 118,
-    padding: spacing.lg,
-  },
-  saveButton: {
-    alignItems: 'center',
-    backgroundColor: colors.midnight,
-    borderRadius: radii.md,
-    justifyContent: 'center',
-    marginTop: spacing.md,
-    minHeight: 50,
-  },
-  saveButtonDisabled: { opacity: 0.35 },
-  saveButtonText: { color: colors.white, fontSize: 14, fontWeight: '800' },
-  successText: {
-    color: colors.success,
-    fontSize: 12,
-    marginTop: spacing.sm,
-    textAlign: 'center',
-  },
-  errorText: {
-    color: colors.danger,
-    fontSize: 12,
-    marginTop: spacing.sm,
-    textAlign: 'center',
   },
 });

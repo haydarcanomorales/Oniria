@@ -7,12 +7,13 @@ const MODEL_FAST = process.env.OPENAI_MODEL_FAST || "gpt-5.4-mini";
 const REASONING_LOW = "low";
 const REASONING_NONE = "none";
 const OUTPUT_LIMITS = {
+  chineseDaily: 900,
+  chineseNatal: 1600,
   dreamInterpretation: 800,
   dreamFollowUp: 500,
   interpretationSummary: 80,
   dreamEmotions: 120,
   monthlyPattern: 1200,
-  dailyReflection: 80,
 };
 
 const DREAM_CONSULTANT_PROMPT = `
@@ -39,6 +40,95 @@ usar la Linea 024 de atencion a la conducta suicida.
 
 Usa Markdown para estructurar la respuesta con claridad.
 `.trim();
+
+const CHINESE_ASTROLOGY_PROMPT = `
+Eres el consultor simbolico de astrologia china de Lunentra. Redactas en
+espanol claro, calido y prudente a partir de calculos ya realizados por el
+servidor. Nunca recalcules ni contradigas los datos recibidos y no inventes
+pilares, elementos, relaciones o eventos futuros.
+
+Presenta la astrologia china como una tradicion cultural y un lenguaje de
+reflexion, no como ciencia, certeza, destino ni instruccion. No anuncies
+accidentes, enfermedad, muerte, embarazo, traicion, ganancias o perdidas. No
+indiques al usuario que compre, venda, viaje, rompa una relacion, abandone un
+tratamiento o tome otra decision importante. Para salud, finanzas, relaciones,
+empleo o asuntos legales, ofrece preguntas y criterios prudentes, nunca una
+orden ni un si/no adivinatorio.
+
+Evita el miedo, la dependencia, la urgencia y las afirmaciones absolutas. No
+uses porcentajes de suerte. Cada consejo debe poder leerse como una invitacion
+opcional: la experiencia y los hechos del usuario tienen mas peso que la
+lectura. No menciones que eres una IA.
+`.trim();
+
+const CHINESE_NATAL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "title",
+    "summary",
+    "strengths",
+    "growthEdges",
+    "relationships",
+    "workCreativity",
+    "balance",
+    "cycles",
+    "reflectionQuestions",
+    "methodNote",
+  ],
+  properties: {
+    title: {type: "string"},
+    summary: {type: "string"},
+    strengths: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: {type: "string"},
+    },
+    growthEdges: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: {type: "string"},
+    },
+    relationships: {type: "string"},
+    workCreativity: {type: "string"},
+    balance: {type: "string"},
+    cycles: {type: "string"},
+    reflectionQuestions: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: {type: "string"},
+    },
+    methodNote: {type: "string"},
+  },
+};
+
+const CHINESE_DAILY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "headline",
+    "overview",
+    "energy",
+    "relationships",
+    "workCreativity",
+    "wellbeing",
+    "microAction",
+    "reflectionQuestion",
+  ],
+  properties: {
+    headline: {type: "string"},
+    overview: {type: "string"},
+    energy: {type: "string"},
+    relationships: {type: "string"},
+    workCreativity: {type: "string"},
+    wellbeing: {type: "string"},
+    microAction: {type: "string"},
+    reflectionQuestion: {type: "string"},
+  },
+};
 
 function assertApiKey(apiKey) {
   if (!apiKey) {
@@ -81,6 +171,7 @@ async function createTextResponse(apiKey, {
   input,
   maxOutputTokens,
   reasoningEffort,
+  textFormat,
   onUsage,
 }) {
   assertApiKey(apiKey);
@@ -97,6 +188,10 @@ async function createTextResponse(apiKey, {
 
   if (reasoningEffort) {
     payload.reasoning = {effort: reasoningEffort};
+  }
+
+  if (textFormat) {
+    payload.text = {format: textFormat};
   }
 
   const response = await axios.post(
@@ -123,6 +218,32 @@ async function createTextResponse(apiKey, {
   }
 
   return extractResponseText(response.data);
+}
+
+async function createStructuredResponse(apiKey, {
+  instructions,
+  input,
+  maxOutputTokens,
+  name,
+  onUsage,
+  schema,
+}) {
+  const text = await createTextResponse(apiKey, {
+    model: MODEL_FAST,
+    reasoningEffort: REASONING_NONE,
+    instructions,
+    input,
+    maxOutputTokens,
+    onUsage,
+    textFormat: {
+      type: "json_schema",
+      name,
+      strict: true,
+      schema,
+    },
+  });
+
+  return JSON.parse(text);
 }
 
 async function obtenerInterpretacionSueno(
@@ -305,33 +426,68 @@ async function obtenerPatronEmocional(
   });
 }
 
-async function obtenerReflexionDiaria(
+async function obtenerLecturaNatalChina(
     apiKey,
+    chart,
+    fallbackReading,
     onUsage,
 ) {
-  const prompt = `
-Genera un dato cientifico breve sobre la mente, los suenos, las emociones o la
-psicologia. Debe ser real, prudente, no clinico y en una sola oracion para una
-notificacion.
-  `.trim();
+  const input = [
+    "Crea una lectura natal simbolica completa usando solo este calculo:",
+    JSON.stringify(chart),
+    "La lectura debe explicar el signo principal, su elemento y el maestro " +
+      "del dia, y distinguir recursos de posibles excesos. No presentes el " +
+      "balance de elementos como diagnostico ni como una medicion cientifica.",
+    "Cada texto debe ser concreto y no repetirse. Las preguntas finales " +
+      "deben poder responderse desde la experiencia actual del usuario.",
+    "Si algun dato es incompleto, conserva exactamente las limitaciones del " +
+      "calculo. Como referencia de tono y respaldo ante ambiguedades:",
+    JSON.stringify(fallbackReading),
+  ].join("\n\n");
 
-  return createTextResponse(apiKey, {
-    model: MODEL_FAST,
-    reasoningEffort: REASONING_NONE,
-    instructions:
-      "Escribe notificaciones breves, reales y prudentes sobre psicologia. " +
-      "Usa una sola oracion de maximo 24 palabras.",
-    input: prompt,
-    maxOutputTokens: OUTPUT_LIMITS.dailyReflection,
+  return createStructuredResponse(apiKey, {
+    instructions: CHINESE_ASTROLOGY_PROMPT,
+    input,
+    maxOutputTokens: OUTPUT_LIMITS.chineseNatal,
+    name: "chinese_natal_reading",
     onUsage,
+    schema: CHINESE_NATAL_SCHEMA,
+  });
+}
+
+async function obtenerLecturaDiariaChina(
+    apiKey,
+    context,
+    fallbackReading,
+    onUsage,
+) {
+  const input = [
+    "Redacta la lectura simbolica de hoy usando solo este contexto calculado:",
+    JSON.stringify(context),
+    "Manten cada apartado entre una y tres frases. La microaccion debe durar " +
+      "entre uno y tres minutos, no requerir compras y no prometer resultados.",
+    "No conviertas contraste o friccion en peligro. No deduzcas hechos sobre " +
+      "la pareja, el trabajo, el cuerpo o el dinero del usuario.",
+    "Como referencia de tono y respaldo ante ambiguedades:",
+    JSON.stringify(fallbackReading),
+  ].join("\n\n");
+
+  return createStructuredResponse(apiKey, {
+    instructions: CHINESE_ASTROLOGY_PROMPT,
+    input,
+    maxOutputTokens: OUTPUT_LIMITS.chineseDaily,
+    name: "chinese_daily_reading",
+    onUsage,
+    schema: CHINESE_DAILY_SCHEMA,
   });
 }
 
 module.exports = {
+  obtenerLecturaDiariaChina,
+  obtenerLecturaNatalChina,
   obtenerInterpretacionSueno,
   obtenerRespuestaChat,
   obtenerResumenInterpretacion,
   obtenerEmocionesDesdeContexto,
   obtenerPatronEmocional,
-  obtenerReflexionDiaria,
 };

@@ -18,8 +18,10 @@
 | Activación | `dream_interpretation_completed` | Lecturas completadas |
 | Cuenta | `account_cta_clicked` | Interés en crear cuenta |
 | Cuenta | `account_conversion_completed` | Conversión de invitado a cuenta |
-| Retención | `reflection_saved` | Uso reflexivo posterior a la lectura |
 | Retención | `monthly_analysis_generated` | Adopción de la función avanzada |
+| Descubrimiento | `chinese_horoscope_opened` | Apertura de la nueva sección y superficie de origen |
+| Activación | `chinese_profile_saved` / `chinese_natal_completed` | Creación completa del perfil y carta china |
+| Retención diaria | `chinese_daily_opened` | Consulta de la lectura correspondiente al día local |
 | Monetización | `paywall_shown` | Exposición al plan Premium |
 | Monetización | `paywall_dismissed` | Abandono del paywall |
 | Monetización | `purchase_started` | Inicio de compra |
@@ -62,9 +64,11 @@
 1. Activación: `home_primary_cta_clicked` → `dream_interpretation_completed`.
 2. Cuenta: `guest_demo_completed` → `account_cta_clicked` → `account_conversion_completed`.
 3. Premium: `paywall_shown` → `purchase_started` → `purchase_succeeded`.
-4. Retención: usuarios activos D1, D7 y D30, más `reflection_saved` y `monthly_analysis_generated`.
-5. Calidad: usuarios sin fallos, fallos por versión, ANR y no fatales.
-6. Rendimiento: inicio de app, renderizado de pantallas y latencia de cada `callable_*`.
+4. Retención: usuarios activos D1, D7 y D30, más `monthly_analysis_generated`.
+5. Horóscopo chino: `chinese_horoscope_opened` → `chinese_profile_saved` →
+   `chinese_daily_opened`, con repetición en días distintos.
+6. Calidad: usuarios sin fallos, fallos por versión, ANR y no fatales.
+7. Rendimiento: inicio de app, renderizado de pantallas y latencia de cada `callable_*`.
 
 ## Criterios de salud iniciales
 

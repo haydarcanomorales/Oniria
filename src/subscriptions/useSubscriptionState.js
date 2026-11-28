@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import {
+  activateClosedBetaAccess,
   configureRevenueCatForUser,
   hasPremiumEntitlement,
   loadAccessStatus,
@@ -10,12 +11,14 @@ import {
   syncRevenueCatSubscription,
 } from '../services/subscriptionService';
 import { trackProductEvent } from '../services/productAnalytics';
+import { navigationRef } from '../utils/navigationRef';
 
 const initialState = {
   accessStatus: null,
   configured: false,
   customerInfo: null,
   error: null,
+  isBeta: false,
   isPremium: false,
   loading: false,
   offering: null,
@@ -76,6 +79,7 @@ export const useSubscriptionState = (user) => {
         configured: revenueCatState.configured,
         customerInfo: revenueCatState.customerInfo,
         error: syncError,
+        isBeta: Boolean(accessStatus?.isBeta),
         isPremium: Boolean(
           accessStatus?.isPremium || revenueCatState.isPremium
         ),
@@ -118,9 +122,23 @@ export const useSubscriptionState = (user) => {
 
   const showPaywall = useCallback((reason = 'premium-required') => {
     setPaywallReason(reason);
+
+    if (user?.uid && !isGuest && navigationRef.isReady()) {
+      setPaywallVisible(false);
+      trackProductEvent('plan_screen_opened', {
+        reason,
+        source: 'contextual-cta',
+      });
+      navigationRef.navigate('PlanPremium', {
+        reason,
+        source: 'contextual-cta',
+      });
+      return;
+    }
+
     setPaywallVisible(true);
     trackProductEvent('paywall_shown', { reason });
-  }, []);
+  }, [isGuest, user?.uid]);
 
   const hidePaywall = useCallback((trackDismissal = true) => {
     if (trackDismissal && paywallReason) {
@@ -130,8 +148,52 @@ export const useSubscriptionState = (user) => {
     setPaywallReason('');
   }, [paywallReason]);
 
-  const purchasePackage = useCallback(async (purchasePackageToBuy) => {
+  const activateBetaAccess = useCallback(async (reasonOverride = '') => {
+    if (!user?.uid || user.isAnonymous) return null;
+    const activationReason = reasonOverride || paywallReason || 'plan-center';
+
+    setState(currentState => ({
+      ...currentState,
+      error: null,
+      loading: true,
+    }));
+    trackProductEvent('beta_access_started', {
+      reason: activationReason,
+    });
+
+    try {
+      const result = await activateClosedBetaAccess();
+      const nextState = await refresh();
+
+      if (nextState.isBeta || nextState.isPremium) {
+        trackProductEvent('beta_access_activated', {
+          reason: activationReason,
+        });
+        hidePaywall(false);
+      }
+
+      return result;
+    } catch (error) {
+      console.error('Error activando Premium de prueba:', error);
+      trackProductEvent('beta_access_failed', {
+        code: error?.code || 'unknown',
+        reason: activationReason,
+      });
+      setState(currentState => ({
+        ...currentState,
+        error,
+        loading: false,
+      }));
+      return null;
+    }
+  }, [hidePaywall, paywallReason, refresh, user]);
+
+  const purchasePackage = useCallback(async (
+    purchasePackageToBuy,
+    reasonOverride = ''
+  ) => {
     if (!purchasePackageToBuy) return null;
+    const purchaseReason = reasonOverride || paywallReason || 'plan-center';
 
     setState(currentState => ({
       ...currentState,
@@ -140,7 +202,7 @@ export const useSubscriptionState = (user) => {
     }));
     trackProductEvent('purchase_started', {
       packageId: purchasePackageToBuy.identifier || '',
-      reason: paywallReason,
+      reason: purchaseReason,
     });
 
     try {
@@ -152,7 +214,7 @@ export const useSubscriptionState = (user) => {
       if (entitlementActive && nextState.serverSynced) {
         trackProductEvent('purchase_succeeded', {
           packageId: purchasePackageToBuy.identifier || '',
-          reason: paywallReason,
+          reason: purchaseReason,
         });
         hidePaywall(false);
       } else if (entitlementActive) {
@@ -166,7 +228,10 @@ export const useSubscriptionState = (user) => {
         }));
       }
 
-      return customerInfo;
+      return {
+        activated: entitlementActive && nextState.serverSynced,
+        customerInfo,
+      };
     } catch (error) {
       if (error?.userCancelled) {
         setState(currentState => ({
@@ -180,7 +245,7 @@ export const useSubscriptionState = (user) => {
       console.error('Error comprando Premium:', error);
       trackProductEvent('purchase_failed', {
         code: error?.code || 'unknown',
-        reason: paywallReason,
+        reason: purchaseReason,
       });
 
       setState(currentState => ({
@@ -192,13 +257,14 @@ export const useSubscriptionState = (user) => {
     }
   }, [hidePaywall, paywallReason, refresh]);
 
-  const restorePurchases = useCallback(async () => {
+  const restorePurchases = useCallback(async (reasonOverride = '') => {
+    const restoreReason = reasonOverride || paywallReason || 'plan-center';
     setState(currentState => ({
       ...currentState,
       error: null,
       loading: true,
     }));
-    trackProductEvent('restore_started', { reason: paywallReason });
+    trackProductEvent('restore_started', { reason: restoreReason });
 
     try {
       const customerInfo = await restoreRevenueCatPurchases();
@@ -207,7 +273,7 @@ export const useSubscriptionState = (user) => {
         nextState.isPremium;
 
       if (entitlementActive && nextState.serverSynced) {
-        trackProductEvent('restore_succeeded', { reason: paywallReason });
+        trackProductEvent('restore_succeeded', { reason: restoreReason });
         hidePaywall(false);
       } else if (!entitlementActive) {
         setState(currentState => ({
@@ -222,7 +288,7 @@ export const useSubscriptionState = (user) => {
       console.error('Error restaurando compras:', error);
       trackProductEvent('restore_failed', {
         code: error?.code || 'unknown',
-        reason: paywallReason,
+        reason: restoreReason,
       });
       setState(currentState => ({
         ...currentState,
@@ -235,6 +301,7 @@ export const useSubscriptionState = (user) => {
 
   return useMemo(() => ({
     ...state,
+    activateBetaAccess,
     isGuest,
     paywallReason,
     paywallVisible,
@@ -244,6 +311,7 @@ export const useSubscriptionState = (user) => {
     showPaywall,
     hidePaywall,
   }), [
+    activateBetaAccess,
     hidePaywall,
     isGuest,
     paywallReason,

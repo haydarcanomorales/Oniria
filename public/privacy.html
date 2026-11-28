@@ -10,7 +10,7 @@
     <main>
       <p class="eyebrow">LUNENTRA</p>
       <h1>Política de privacidad</h1>
-      <p class="muted">Última actualización: 17 de agosto de 2026.</p>
+      <p class="muted">Última actualización: 28 de noviembre de 2026.</p>
 
       <h2>1. Responsable y contacto</h2>
       <p>
@@ -25,34 +25,64 @@
         <li>Datos operativos necesarios para límites de uso, seguridad, estado de la suscripción y marcas de tiempo.</li>
         <li>Cuando lo autorizas, eventos de interacción limitados, como pantallas visitadas, uso de funciones, aperturas del plan Premium y resultados de compra, para medir y mejorar el servicio. No incluyen el texto de tus sueños.</li>
         <li>Cuando lo autorizas, datos técnicos y de diagnóstico, como modelo y versión del dispositivo, versión de la app, país aproximado, tiempos de respuesta, fallos y trazas de rendimiento. No usamos el identificador publicitario.</li>
-        <li>Token de notificaciones cuando decides activar recordatorios.</li>
+        <li>Cuando activas recordatorios, la preferencia y las horas de uso necesarias para adaptar su horario se conservan cifradas únicamente en ese dispositivo. La hora elegida para el aviso diario del horóscopo chino también permanece en el dispositivo. No incluyen el contenido de tus sueños o datos natales y no se envía un token de notificaciones a nuestros servidores.</li>
         <li>Información de compra y suscripción gestionada por Google Play y RevenueCat. Lunentra no recibe los datos completos de tu tarjeta.</li>
-        <li>El sueño y el contexto que decides enviar al solicitar una lectura de IA. Si existe un sueño anterior de los últimos siete días, la lectura puede incluir su relato y los datos que confirmaste, como la emoción, asociación o reflexión personal. Las interpretaciones anteriores de la IA no se usan como contexto.</li>
+        <li>El sueño y el contexto que decides enviar al solicitar una lectura de IA. Si existe un sueño anterior de los últimos siete días, la lectura puede incluir su relato y los datos que confirmaste, como la emoción o la asociación personal. Las interpretaciones anteriores de la IA no se usan como contexto.</li>
         <li>Al solicitar una lectura profunda, se envían los datos relevantes de hasta 20 sueños recientes. Ese contexto puede incluir emociones, estrés o ansiedad, relaciones y otra información personal que escribas voluntariamente.</li>
+        <li>Cuando creas el perfil de horóscopo chino, tratamos la fecha de nacimiento, la hora si decides aportarla, la zona horaria detectada y la convención de calendario elegida. Estos datos se usan para calcular el signo y los pilares; el proveedor de IA recibe la carta derivada, no tu fecha ni hora originales.</li>
+        <li>Los sueños guardados, sus interpretaciones, emociones asociadas y lecturas profundas cuando, con una cuenta registrada, activas expresamente la copia privada del diario.</li>
+        <li>Las siete respuestas opcionales del perfil cuando, con una cuenta registrada, activas expresamente su copia privada para recuperarlas tras reinstalar o cambiar de dispositivo.</li>
         <li>La respuesta de IA y el motivo que decides enviar cuando utilizas la opción interna para denunciar contenido ofensivo, dañino, engañoso o inapropiado.</li>
       </ul>
 
-      <h2>3. Diario local y uso de IA</h2>
+      <h2>3. Almacenamiento, copias privadas y uso de IA</h2>
       <p>
-        El diario, el perfil personal, las emociones y los análisis se guardan
-        cifrados en tu dispositivo y no se sincronizan automáticamente con una
-        base de datos remota. Cuando solicitas voluntariamente una lectura,
-        Lunentra envía el texto necesario a una función segura de Firebase y al
-        proveedor de IA OpenAI para generar la respuesta. La aplicación solicita
-        tu consentimiento antes de este envío.
+        El historial, el perfil personal, los datos natales, las emociones y los
+        análisis se guardan cifrados en tu dispositivo. Si usas una cuenta de Google o correo, puedes
+        activar voluntariamente dos copias independientes en Firebase, asociadas a
+        tu identificador de cuenta: una para el diario —sueños, interpretaciones,
+        emociones asociadas y lecturas profundas— y otra para las siete respuestas
+        opcionales del perfil. Permiten recuperar el contenido tras reinstalar o
+        cambiar de dispositivo. Puedes desactivar cada copia cuando quieras; al
+        hacerlo se elimina de Firebase el contenido correspondiente y se conserva
+        la copia local de este dispositivo.
+      </p>
+      <p>
+        Cuando borras un sueño sincronizado, su contenido se sustituye por una marca
+        técnica sin el texto del sueño para propagar el borrado a tus otros
+        dispositivos y evitar que reaparezca desde una copia antigua. Esa marca se
+        elimina al desactivar la copia del diario o al eliminar la cuenta.
+      </p>
+      <p>
+        Cuando solicitas voluntariamente una lectura, Lunentra envía el texto
+        necesario a una función segura de Firebase y al proveedor de IA OpenAI para
+        generar la respuesta. La aplicación solicita tu consentimiento antes de
+        este envío.
+      </p>
+      <p>
+        Para evitar generar repetidamente una carta china, el servidor conserva
+        asociada a tu cuenta la lectura resultante y una huella criptográfica de la
+        configuración usada, pero no la fecha ni la hora originales. Las lecturas
+        diarias se comparten entre usuarios del mismo signo y se conservan durante
+        un periodo limitado; no incluyen datos natales individuales. La copia de tu
+        carta se elimina cuando eliminas la cuenta y las lecturas diarias caducan
+        automáticamente al terminar su periodo de conservación.
       </p>
       <p>
         El servidor de Lunentra conserva metadatos de uso y cuota, pero no guarda
-        el texto del sueño como parte de la sesión operativa de interpretación. El
-        proveedor de IA puede conservar temporalmente datos técnicos o de uso de
-        acuerdo con sus condiciones y medidas de seguridad aplicables.
+        el texto del sueño como parte de la sesión operativa de interpretación. Si
+        activas la copia privada del diario, Firebase sí conserva el contenido que
+        elegiste sincronizar hasta que desactives la copia, borres ese contenido o
+        elimines tu cuenta. El proveedor de IA puede conservar temporalmente datos
+        técnicos o de uso de acuerdo con sus condiciones y medidas de seguridad
+        aplicables.
       </p>
 
       <h2>4. Para qué usamos la información</h2>
       <ul>
-        <li>Prestar las funciones de cuenta, interpretación y lectura profunda de patrones.</li>
+        <li>Prestar las funciones de cuenta, interpretación, horóscopo chino y lectura profunda de patrones.</li>
         <li>Aplicar límites gratuitos y Premium y validar las compras.</li>
-        <li>Enviar recordatorios que hayas solicitado.</li>
+        <li>Programar localmente en tu dispositivo los recordatorios que hayas solicitado.</li>
         <li>Prevenir fraude, abuso y uso automatizado del servicio.</li>
         <li>Revisar denuncias de contenido generado por IA y mejorar sus medidas de seguridad.</li>
         <li>Con tu permiso, entender el uso agregado, medir conversiones y retención, detectar fallos y mejorar el rendimiento.</li>
@@ -62,7 +92,7 @@
       <h2>5. Proveedores</h2>
       <p>
         Para prestar el servicio usamos Firebase y Google Cloud (autenticación,
-        funciones y datos operativos), Google Analytics for Firebase, Crashlytics
+        funciones, copias privadas y datos operativos), Google Analytics for Firebase, Crashlytics
         y Performance Monitoring cuando autorizas la medición, OpenAI (generación
         de lecturas), RevenueCat y Google Play (suscripciones), y Expo
         (notificaciones y distribución técnica). Estos proveedores pueden tratar
@@ -76,7 +106,9 @@
         Tratamos los datos necesarios para prestar el servicio y ejecutar la
         suscripción, tu consentimiento para el envío opcional a IA y para la
         analítica y los diagnósticos opcionales, nuestro interés legítimo en
-        proteger el servicio y las obligaciones legales aplicables. Puedes permitir
+        proteger el servicio y las obligaciones legales aplicables. Las copias
+        privadas del diario y del perfil solo se activan cuando las eliges y pueden
+        retirarse por separado desde la configuración. Puedes permitir
         o retirar la medición desde “Privacidad y control”; al retirarla se detienen
         Analytics, Crashlytics, Performance Monitoring y los eventos opcionales de
         producto en este dispositivo.
@@ -92,8 +124,8 @@
 
       <h2>7. Eliminación, seguridad y menores</h2>
       <p>
-        Puedes borrar el contenido local o eliminar la cuenta desde “Privacidad y
-        control” en la app. También puedes usar nuestra
+        Puedes borrar el contenido local y las copias privadas activas, o eliminar
+        la cuenta, desde “Privacidad y control” en la app. También puedes usar nuestra
         <a href="/delete-account">página de eliminación</a>. Aplicamos cifrado
         local, reglas de acceso por usuario y validaciones en servidor. Ningún
         sistema ofrece seguridad absoluta.

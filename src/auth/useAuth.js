@@ -12,14 +12,9 @@ import {
   signInWithEmailAndPassword,
   signOut,
 } from 'firebase/auth';
-import * as Notifications from 'expo-notifications';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { auth } from '../firebase/config';
-import {
-  saveUserSessionInFirestore,
-  registerForPushNotificationsAsync,
-  saveTokenInFirestore,
-} from '../firebase/notification';
+import { saveUserSessionInFirestore } from '../firebase/notification';
 import { deleteAnonymousAccountData } from '../services/anonymousAccountCleanup';
 import {
   clearUserLocalDataById,
@@ -28,6 +23,10 @@ import {
 import { migrateAnonymousServerState } from '../services/anonymousAccountMigration';
 import { deleteRemoteUserAccount } from '../services/accountDeletion';
 import { resetRevenueCatUser } from '../services/subscriptionService';
+import {
+  flushJournalSync,
+  resumeJournalSync,
+} from '../services/journalSyncRepository';
 
 const GOOGLE_WEB_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '';
@@ -45,9 +44,6 @@ const LINK_CONFLICT_ERROR_CODES = new Set([
 export function useAuth() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [pushToken, setPushToken] = useState(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [notificationMessage, setNotificationMessage] = useState('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
@@ -60,21 +56,15 @@ export function useAuth() {
 
   useEffect(() => {
     if (user) {
-      saveUserSessionInFirestore(user, pushToken);
+      saveUserSessionInFirestore(user);
     }
-  }, [user, pushToken]);
-
-  useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      const message = response.notification.request.content.body;
-      setNotificationMessage(message);
-      setModalVisible(true);
-    });
-
-    return () => subscription.remove();
-  }, []);
+  }, [user]);
 
   const clearCurrentSession = async () => {
+    const currentUser = auth.currentUser;
+    if (currentUser?.uid && !currentUser.isAnonymous) {
+      await flushJournalSync(currentUser.uid);
+    }
     await GoogleSignin.signOut().catch(() => null);
     await signOut(auth).catch(() => null);
     setUser(null);
@@ -289,6 +279,7 @@ export function useAuth() {
     }
 
     try {
+      await flushJournalSync(uid, { block: true });
       await deleteRemoteUserAccount();
       remoteAccountDeleted = true;
       await resetRevenueCatUser().catch(error => {
@@ -298,23 +289,14 @@ export function useAuth() {
       await clearCurrentSession();
       return true;
     } catch (error) {
+      if (!remoteAccountDeleted) {
+        resumeJournalSync(uid);
+      }
       if (remoteAccountDeleted) {
         await clearCurrentSession();
       }
       throw error;
     }
-  };
-
-  const enableNotifications = async () => {
-    const token = await registerForPushNotificationsAsync();
-    if (!token) return null;
-
-    setPushToken(token);
-    if (auth.currentUser?.uid) {
-      await saveTokenInFirestore(token, auth.currentUser.uid);
-    }
-
-    return token;
   };
 
   return {
@@ -325,10 +307,6 @@ export function useAuth() {
     registerWithEmail,
     resetPassword,
     signInAsGuest,
-    modalVisible,
-    setModalVisible,
-    notificationMessage,
-    enableNotifications,
     deleteAccount,
     signOut: signOutUser,
   };

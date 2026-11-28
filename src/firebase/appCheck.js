@@ -12,8 +12,17 @@ import {
 import { app } from './config';
 
 const APP_CHECK_TOKEN_FALLBACK_TTL_MS = 50 * 60 * 1000;
+const USE_DEBUG_PROVIDER =
+  __DEV__ || process.env.EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG === 'true';
+const DEBUG_TOKEN =
+  process.env.EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG_TOKEN?.trim() || undefined;
 
 let appCheckInitializationPromise = null;
+
+export const getAppCheckConfiguration = () => ({
+  usesDebugProvider: USE_DEBUG_PROVIDER,
+  hasConfiguredDebugToken: Boolean(DEBUG_TOKEN),
+});
 
 const getJwtExpirationMillis = (token) => {
   try {
@@ -45,18 +54,18 @@ const initializeAppCheckBridge = async () => {
     throw new Error('App Check solo está configurado para Android e iOS.');
   }
 
-  const useDebugProvider =
-    __DEV__ || process.env.EXPO_PUBLIC_FIREBASE_APP_CHECK_DEBUG === 'true';
   const nativeProvider = new ReactNativeFirebaseAppCheckProvider();
 
   nativeProvider.configure({
     android: {
-      provider: useDebugProvider ? 'debug' : 'playIntegrity',
+      provider: USE_DEBUG_PROVIDER ? 'debug' : 'playIntegrity',
+      ...(USE_DEBUG_PROVIDER && DEBUG_TOKEN ? { debugToken: DEBUG_TOKEN } : {}),
     },
     apple: {
-      provider: useDebugProvider
+      provider: USE_DEBUG_PROVIDER
         ? 'debug'
         : 'appAttestWithDeviceCheckFallback',
+      ...(USE_DEBUG_PROVIDER && DEBUG_TOKEN ? { debugToken: DEBUG_TOKEN } : {}),
     },
   });
 
@@ -64,6 +73,19 @@ const initializeAppCheckBridge = async () => {
     provider: nativeProvider,
     isTokenAutoRefreshEnabled: true,
   });
+
+  // Verify the native attestation before Auth, Firestore or callable Functions
+  // start making requests. This turns configuration problems into a clear,
+  // recoverable startup error instead of a later, misleading auth/API failure.
+  const { token: initialToken } = await getNativeAppCheckToken(
+    nativeAppCheck,
+    true
+  );
+
+  if (!initialToken) {
+    throw new Error('Firebase App Check no devolvió un token válido.');
+  }
+
   const bridgeProvider = new CustomProvider({
     getToken: async () => {
       const { token } = await getNativeAppCheckToken(nativeAppCheck, false);

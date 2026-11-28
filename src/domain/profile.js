@@ -1,3 +1,5 @@
+export const PROFILE_RESPONSE_MAX_LENGTH = 12000;
+
 export const PROFILE_QUESTIONS = [
   {
     key: 'pregunta1',
@@ -5,27 +7,27 @@ export const PROFILE_QUESTIONS = [
   },
   {
     key: 'pregunta2',
-    pregunta: '¿Hay algo que te está causando mucho estrés o ansiedad en este momento?',
+    pregunta: '¿Hay algo que te preocupe o te cause estrés ahora mismo?',
   },
   {
     key: 'pregunta3',
-    pregunta: '¿Cómo manejas los momentos de tristeza y frustración?',
+    pregunta: '¿Qué sueles hacer cuando sientes tristeza o frustración?',
   },
   {
     key: 'pregunta4',
-    pregunta: '¿Qué momentos del día te hacen sentir más equilibrado/a o en paz?',
+    pregunta: '¿En qué momentos del día te sientes más tranquilo/a o en paz?',
   },
   {
     key: 'pregunta5',
-    pregunta: '¿Te resulta fácil o difícil compartir tus emociones con otras personas? ¿Por qué?',
+    pregunta: '¿Te resulta fácil hablar de lo que sientes con otras personas? ¿Por qué?',
   },
   {
     key: 'pregunta6',
-    pregunta: '¿Cómo te sientes acerca de la relación con tus amigos y familiares?',
+    pregunta: '¿Cómo te sientes con tus amigos y familiares?',
   },
   {
     key: 'pregunta7',
-    pregunta: '¿Hay algo en tu historia o pasado que te gustaría compartir o que crees que podría estar afectando cómo te sientes ahora?',
+    pregunta: '¿Hay alguna experiencia del pasado que quieras compartir porque crees que influye en cómo te sientes hoy?',
   },
 ];
 

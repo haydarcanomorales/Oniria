@@ -207,7 +207,7 @@ export default function SuenosGuardados({ navigation }) {
           <Text style={styles.count}>{dreams.length}</Text>
         </View>
         <Text style={styles.subtitle}>
-          Vuelve a tus sueños, interpretaciones y reflexiones cuando lo necesites.
+          Vuelve a tus sueños e interpretaciones cuando lo necesites.
         </Text>
 
         <View style={styles.segmentedControl}>
@@ -307,9 +307,6 @@ export default function SuenosGuardados({ navigation }) {
                         <View style={styles.metaRow}>
                           {dream.wakingEmotion ? (
                             <Text style={styles.dreamMeta}>{dream.wakingEmotion}</Text>
-                          ) : null}
-                          {dream.personalReflection ? (
-                            <Text style={styles.reflectionMeta}>Con reflexión</Text>
                           ) : null}
                           {!dream.fullInterpretation && !dream.interpretation ? (
                             <Text style={styles.manualMeta}>Sin IA</Text>
@@ -498,7 +495,6 @@ const createStyles = colors => StyleSheet.create({
     marginTop: 5,
   },
   dreamMeta: { color: colors.primary, fontSize: 11, fontWeight: '700' },
-  reflectionMeta: { color: colors.success, fontSize: 11, fontWeight: '700' },
   manualMeta: { color: colors.muted, fontSize: 11, fontWeight: '700' },
   emptyState: {
     alignItems: 'center',

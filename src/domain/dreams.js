@@ -113,9 +113,6 @@ export const buildPreviousDreamContext = dream => {
     dream?.wakingContext
       ? `Asociación con su vida: ${truncateText(dream.wakingContext, 350)}`
       : '',
-    dream?.personalReflection
-      ? `Reflexión personal posterior: ${truncateText(dream.personalReflection, 350)}`
-      : '',
   ].filter(Boolean).join('\n');
 };
 
@@ -137,10 +134,6 @@ export const buildDreamAnalysisText = (dream) => {
       ? `Asociacion personal: ${truncateText(dream.wakingContext, 400)}`
       : '',
     emotions.length ? `Emociones detectadas: ${emotions.join(', ')}` : '',
-    dream?.resonance ? `Valoracion de la lectura: ${dream.resonance}` : '',
-    dream?.personalReflection
-      ? `Reflexion personal: ${truncateText(dream.personalReflection, 500)}`
-      : '',
   ].filter(Boolean).join('\n');
 };
 

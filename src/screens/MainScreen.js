@@ -51,6 +51,8 @@ import {
 } from '../services/privacyRepository';
 import { useSubscriptionAccess } from '../subscriptions/SubscriptionContext';
 import { trackProductEvent } from '../services/productAnalytics';
+import { recordDreamInterpretationCompleted } from '../services/dreamReminderService';
+import { getCurrentUserId } from '../services/userStorage';
 import { radii, spacing, typography } from '../theme/tokens';
 import { useAppTheme, useThemeStyles } from '../theme/ThemeContext';
 
@@ -157,12 +159,6 @@ const WAKING_EMOTIONS = [
   'confusión',
 ];
 
-const RESONANCE_OPTIONS = [
-  { value: 'yes', label: 'Me resonó' },
-  { value: 'partial', label: 'En parte' },
-  { value: 'no', label: 'No me representa' },
-];
-
 const guardarRegistroSueno = async ({
   dreamId: providedDreamId,
   timestamp: providedTimestamp,
@@ -211,8 +207,6 @@ const guardarRegistroSueno = async ({
       profileSnapshot,
       wakingEmotion: wakingEmotion || '',
       wakingContext: wakingContext || '',
-      personalReflection: '',
-      resonance: '',
       interactionStatus: 'follow_up_available',
       promptVersion: 'dream_consultant_v3',
       timestamp,
@@ -375,6 +369,10 @@ const buildInterpretationErrorMessage = (error, isInitialInteraction) => {
         : 'Ya usaste las lecturas Premium incluidas este mes.';
     }
 
+    if (details.reason === 'closed-beta-interpretation-limit') {
+      return 'Ya usaste las 15 lecturas incluidas en la prueba cerrada.';
+    }
+
     return 'No hay una lectura disponible para esta solicitud.';
   }
 
@@ -415,14 +413,12 @@ export default function MainScreen({ navigation, route }) {
   const [inputHeight, setInputHeight] = useState(50);
   const [wakingEmotion, setWakingEmotion] = useState('');
   const [wakingContext, setWakingContext] = useState('');
-  const [reflectionDraft, setReflectionDraft] = useState('');
-  const [resonance, setResonance] = useState('');
-  const [reflectionStatus, setReflectionStatus] = useState('');
   const [sourceManualDreamId, setSourceManualDreamId] = useState('');
   const [sourceManualDreamTimestamp, setSourceManualDreamTimestamp] = useState(0);
   const [optionalContextVisible, setOptionalContextVisible] = useState(false);
 
   const scrollViewRef = useRef(null);
+  const dreamInputRef = useRef(null);
 
   useEffect(() => {
     const accountConversionSubscription = DeviceEventEmitter.addListener(
@@ -462,6 +458,39 @@ export default function MainScreen({ navigation, route }) {
     );
     navigation.setParams({ manualDream: undefined });
   }, [navigation, route?.params?.manualDream]);
+
+  useEffect(() => {
+    const focusComposerToken = route?.params?.focusComposerToken;
+    if (!focusComposerToken) return undefined;
+
+    const shouldStartFresh =
+      interactionStep !== INTERACTION_STEPS.INITIAL || messages.length > 0;
+
+    if (shouldStartFresh) {
+      setDescripcion('');
+      setMessages([]);
+      setInteractionStep(INTERACTION_STEPS.INITIAL);
+      setActiveDream(null);
+      setFollowUpInputVisible(false);
+      setWakingEmotion('');
+      setWakingContext('');
+      setSourceManualDreamId('');
+      setSourceManualDreamTimestamp(0);
+      setOptionalContextVisible(false);
+      setInputHeight(170);
+    }
+
+    navigation.setParams({
+      focusComposerToken: undefined,
+      source: undefined,
+    });
+    const focusTimer = setTimeout(() => {
+      dreamInputRef.current?.focus();
+      scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    }, 220);
+
+    return () => clearTimeout(focusTimer);
+  }, [navigation, route?.params?.focusComposerToken]);
 
   const manejarEnvio = async () => {
     if (cargando || interactionStep === INTERACTION_STEPS.CLOSED) return;
@@ -618,9 +647,17 @@ export default function MainScreen({ navigation, route }) {
         subscription.refresh();
         trackProductEvent('dream_interpretation_completed', {
           accountType: subscription.isGuest ? 'guest' :
-            subscription.isPremium ? 'premium' : 'free',
+            subscription.isBeta ? 'beta' :
+              subscription.isPremium ? 'premium' : 'free',
           recentContextUsed: Boolean(contextoReciente),
           previousDreamAgeDays: previousDreamAgeDays ?? -1,
+        });
+        recordDreamInterpretationCompleted({
+          userId: getCurrentUserId(),
+          dreamId: dreamSessionId,
+          completedAt: Date.now(),
+        }).catch(error => {
+          console.warn('No se pudo actualizar el horario de recordatorios:', error);
         });
         if (subscription.isGuest) {
           trackProductEvent('guest_demo_completed');
@@ -686,43 +723,6 @@ export default function MainScreen({ navigation, route }) {
     }, 80);
   };
 
-  const guardarReflexionPersonal = async () => {
-    if (!activeDream?.id || (!reflectionDraft.trim() && !resonance)) return;
-
-    setReflectionStatus('saving');
-
-    try {
-      const updatedDream = await updateDreamRecordById(
-        activeDream.id,
-        dream => ({
-          schemaVersion: 4,
-          personalReflection: reflectionDraft.trim(),
-          resonance,
-          reflectionUpdatedAt: Date.now(),
-          updatedAt: Date.now(),
-          initialInterpretation:
-            dream.initialInterpretation || activeDream.initialInterpretation,
-        })
-      );
-
-      if (!updatedDream) {
-        setReflectionStatus('error');
-        return;
-      }
-
-      setActiveDream(currentDream => ({
-        ...currentDream,
-        personalReflection: updatedDream.personalReflection,
-        resonance: updatedDream.resonance,
-      }));
-      setReflectionStatus('saved');
-      trackProductEvent('reflection_saved', { source: 'interpretation-flow' });
-    } catch (error) {
-      console.error('Error guardando la reflexión personal:', error);
-      setReflectionStatus('error');
-    }
-  };
-
   const markdownStyle = {
     body: {
       fontSize: 16,
@@ -774,9 +774,11 @@ export default function MainScreen({ navigation, route }) {
   const interpretationAvailabilityLabel = interpretationRetryLabel &&
     !initialPaywallReason
     ? `${interpretationRemaining} de ${interpretationLimit} lecturas · se renuevan el ${interpretationRetryLabel}`
-    : subscription.isPremium
-      ? `${interpretationRemaining} de ${interpretationLimit} lecturas Premium disponibles este mes`
-      : `${interpretationRemaining} de ${interpretationLimit} lecturas de IA disponibles`;
+    : subscription.isBeta
+      ? `${interpretationRemaining} de ${interpretationLimit} lecturas de prueba disponibles`
+      : subscription.isPremium
+        ? `${interpretationRemaining} de ${interpretationLimit} lecturas Premium disponibles este mes`
+        : `${interpretationRemaining} de ${interpretationLimit} lecturas de IA disponibles`;
   const nextInterpretationText = interpretationRetryLabel
     ? `Podrás hacer otra interpretación a partir del ${interpretationRetryLabel}.`
     : 'Cuando recuerdes otro sueño, podrás interpretarlo desde Inicio.';
@@ -839,6 +841,7 @@ export default function MainScreen({ navigation, route }) {
           </View>
         ) : null}
         <TextInput
+          ref={isInitialComposer ? dreamInputRef : undefined}
           style={[
             styles.composerInput,
             isInitialComposer ? styles.initialInput : styles.followUpInput,
@@ -1019,112 +1022,25 @@ export default function MainScreen({ navigation, route }) {
             </View>
           ) : null}
 
-          {activeDream && !cargando && !esPasoInicial ? (
-            <View style={styles.reflectionCard}>
-              <Text style={styles.reflectionEyebrow}>TU VOZ IMPORTA</Text>
-              <Text style={styles.reflectionTitle}>
-                ¿Qué parte te hizo pensar?
+          {mostrarBotonAmpliacion && (
+            <View style={styles.followUpPrompt}>
+              <Text style={styles.followUpPromptTitle}>
+                ¿Quieres profundizar en una escena, símbolo o emoción?
               </Text>
-              <Text style={styles.reflectionHint}>
-                La lectura es solo una hipótesis. Guarda lo que te resulte útil y
-                descarta lo que no te represente.
-              </Text>
-
-              <View style={styles.resonanceRow}>
-                {RESONANCE_OPTIONS.map(option => {
-                  const isSelected = resonance === option.value;
-
-                  return (
-                    <TouchableOpacity
-                      key={option.value}
-                      style={[
-                        styles.resonanceButton,
-                        isSelected && styles.resonanceButtonSelected,
-                      ]}
-                      onPress={() => {
-                        setResonance(isSelected ? '' : option.value);
-                        setReflectionStatus('');
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.resonanceButtonText,
-                          isSelected && styles.resonanceButtonTextSelected,
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <TextInput
-                value={reflectionDraft}
-                onChangeText={text => {
-                  setReflectionDraft(text);
-                  setReflectionStatus('');
-                }}
-                style={styles.reflectionInput}
-                placeholder="Escribe una conclusión, una pregunta o algo que quieras recordar."
-                placeholderTextColor={colors.subtle}
-                multiline
-                textAlignVertical="top"
-              />
-
               <TouchableOpacity
-                style={[
-                  styles.saveReflectionButton,
-                  (!reflectionDraft.trim() && !resonance) &&
-                    styles.saveReflectionButtonDisabled,
-                ]}
-                disabled={
-                  reflectionStatus === 'saving' ||
-                  (!reflectionDraft.trim() && !resonance)
-                }
-                onPress={guardarReflexionPersonal}
+                style={styles.followUpButton}
+                onPress={handleOpenFollowUp}
               >
-                <Text style={styles.saveReflectionButtonText}>
-                  {reflectionStatus === 'saving'
-                    ? 'Guardando...'
-                    : 'Guardar mi reflexión'}
+                <Text style={styles.followUpButtonText}>
+                  Profundizar
                 </Text>
+                <AppIcon name="arrowRight" size={18} color={colors.white} />
               </TouchableOpacity>
-
-              {reflectionStatus === 'saved' ? (
-                <Text style={styles.reflectionSuccess}>
-                  Tu reflexión quedó guardada en el historial.
-                </Text>
-              ) : null}
-              {reflectionStatus === 'error' ? (
-                <Text style={styles.reflectionError}>
-                  No se pudo guardar. Inténtalo de nuevo.
-                </Text>
-              ) : null}
             </View>
-          ) : null}
+          )}
 
-          {subscription.isGuest && activeDream && !esPasoInicial ? (
-            <TouchableOpacity
-              style={styles.accountUpgradeCard}
-              onPress={() => subscription.showPaywall(
-                activeDream.initialInterpretation
-                  ? 'guest-follow-up'
-                  : 'account-required'
-              )}
-            >
-              <Text style={styles.accountUpgradeTitle}>
-                {activeDream.initialInterpretation
-                  ? 'Profundiza en esta lectura'
-                  : 'Mantén tu recorrido en esta sesión'}
-              </Text>
-              <Text style={styles.accountUpgradeText}>
-                Crea una cuenta gratuita para desbloquear tus lecturas restantes
-                y continuar desde aquí.
-              </Text>
-              <Text style={styles.accountUpgradeAction}>Crear cuenta →</Text>
-            </TouchableOpacity>
-          ) : null}
+          {mostrarComposerAmpliacion &&
+            renderDreamComposer(INTERACTION_STEPS.FOLLOW_UP)}
 
           {cicloCerrado && (
             <View style={styles.closedNotice}>
@@ -1158,25 +1074,6 @@ export default function MainScreen({ navigation, route }) {
             </View>
           )}
 
-          {mostrarBotonAmpliacion && (
-            <View style={styles.followUpPrompt}>
-              <Text style={styles.followUpPromptTitle}>
-                ¿Quieres profundizar en una escena, símbolo o emoción?
-              </Text>
-              <TouchableOpacity
-                style={styles.followUpButton}
-                onPress={handleOpenFollowUp}
-              >
-                <Text style={styles.followUpButtonText}>
-                  Profundizar
-                </Text>
-                <AppIcon name="arrowRight" size={18} color={colors.white} />
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {mostrarComposerAmpliacion &&
-            renderDreamComposer(INTERACTION_STEPS.FOLLOW_UP)}
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
@@ -1425,126 +1322,6 @@ const createStyles = colors => StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     marginLeft: spacing.sm,
-  },
-  reflectionCard: {
-    alignSelf: 'center',
-    backgroundColor: colors.warmSoft,
-    borderRadius: radii.lg,
-    marginBottom: 18,
-    marginTop: 8,
-    maxWidth: 520,
-    padding: 16,
-    width: '100%',
-  },
-  reflectionEyebrow: {
-    color: colors.warm,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  reflectionTitle: {
-    color: colors.ink,
-    fontSize: 19,
-    fontWeight: '800',
-    marginTop: 6,
-  },
-  reflectionHint: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 6,
-  },
-  resonanceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-    marginTop: 13,
-  },
-  resonanceButton: {
-    backgroundColor: colors.surface,
-    borderColor: colors.line,
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  resonanceButtonSelected: {
-    backgroundColor: colors.warm,
-    borderColor: colors.warm,
-  },
-  resonanceButtonText: {
-    color: colors.muted,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  resonanceButtonTextSelected: {
-    color: colors.white,
-  },
-  reflectionInput: {
-    backgroundColor: colors.surface,
-    borderColor: colors.line,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    color: colors.ink,
-    fontSize: 14,
-    lineHeight: 20,
-    marginTop: 12,
-    minHeight: 92,
-    padding: 11,
-  },
-  saveReflectionButton: {
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: colors.midnight,
-    borderRadius: radii.md,
-    justifyContent: 'center',
-    marginTop: 11,
-    minHeight: 42,
-    paddingHorizontal: 14,
-  },
-  saveReflectionButtonDisabled: {
-    opacity: 0.45,
-  },
-  saveReflectionButtonText: {
-    color: colors.white,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  reflectionSuccess: {
-    color: colors.success,
-    fontSize: 12,
-    marginTop: 9,
-  },
-  reflectionError: {
-    color: colors.danger,
-    fontSize: 12,
-    marginTop: 9,
-  },
-  accountUpgradeCard: {
-    alignSelf: 'center',
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.lg,
-    marginBottom: 16,
-    maxWidth: 520,
-    padding: 16,
-    width: '100%',
-  },
-  accountUpgradeTitle: {
-    color: colors.ink,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  accountUpgradeText: {
-    color: colors.muted,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 5,
-  },
-  accountUpgradeAction: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 9,
   },
   typingIndicator: {
     alignItems: 'center',

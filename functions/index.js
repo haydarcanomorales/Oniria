@@ -7,12 +7,24 @@ const axios = require("axios");
 const crypto = require("crypto");
 
 const {
+  obtenerLecturaDiariaChina,
+  obtenerLecturaNatalChina,
   obtenerEmocionesDesdeContexto,
   obtenerInterpretacionSueno,
   obtenerPatronEmocional,
   obtenerRespuestaChat,
   obtenerResumenInterpretacion,
 } = require("./openai");
+const {
+  ANIMALS: CHINESE_ZODIAC_ANIMALS,
+  CALCULATION_VERSION: CHINESE_CALCULATION_VERSION,
+  CONTENT_VERSION: CHINESE_CONTENT_VERSION,
+  buildDailyFallback,
+  buildNatalFallback,
+  calculateDailyContext,
+  calculateNatalProfile,
+  parseDateParts,
+} = require("./chineseAstrology");
 
 const REGION = "europe-west1";
 const PROJECT_ID = "post-it-72f0b";
@@ -24,6 +36,10 @@ const DREAM_INTERPRETATION_RESERVATION_TTL_MS = 10 * 60 * 1000;
 const GUEST_INTERPRETATION_LIMIT = 1;
 const FREE_INTERPRETATION_LIMIT = 3;
 const PREMIUM_MONTHLY_INTERPRETATION_LIMIT = 15;
+const CLOSED_BETA_PROGRAM_ID = "google-play-closed-test-2026-10-free";
+const CLOSED_BETA_INTERPRETATION_LIMIT = 30;
+const CLOSED_BETA_MAX_ACTIVATIONS = 30;
+const CLOSED_BETA_HARD_END_AT_MS = Date.parse("2027-03-31T23:59:59Z");
 const MONTHLY_EMOTIONAL_ANALYSIS_MIN_DREAMS = 6;
 const DEEP_PATTERN_ANALYSIS_COOLDOWN_MS = 30 * DAY_IN_MS;
 const MONTHLY_EMOTIONAL_ANALYSIS_RESERVATION_TTL_MS = 10 * 60 * 1000;
@@ -34,6 +50,13 @@ const REVENUECAT_ENTITLEMENT_ID =
 const PRODUCT_EVENT_NAMES = new Set([
   "account_conversion_completed",
   "account_cta_clicked",
+  "beta_access_activated",
+  "beta_access_failed",
+  "beta_access_started",
+  "chinese_daily_opened",
+  "chinese_horoscope_opened",
+  "chinese_natal_completed",
+  "chinese_profile_saved",
   "dream_interpretation_completed",
   "guest_demo_completed",
   "home_primary_cta_clicked",
@@ -41,10 +64,12 @@ const PRODUCT_EVENT_NAMES = new Set([
   "monthly_analysis_generated",
   "paywall_dismissed",
   "paywall_shown",
+  "plan_option_selected",
+  "plan_screen_opened",
+  "plan_screen_viewed",
   "purchase_failed",
   "purchase_started",
   "purchase_succeeded",
-  "reflection_saved",
   "restore_failed",
   "restore_started",
   "restore_succeeded",
@@ -56,15 +81,23 @@ const PRODUCT_EVENT_PROPERTY_NAMES = new Set([
   "dreamCount",
   "method",
   "monthlyDreams",
+  "offerId",
+  "offerType",
   "packageId",
   "previousDreamAgeDays",
   "recentContextUsed",
   "reason",
   "source",
   "totalDreams",
+  "animalId",
+  "completeness",
+  "date",
+  "yearBoundary",
 ]);
 const PRODUCT_EVENT_HOURLY_LIMIT = 120;
 const AI_CONTENT_REPORT_FEATURES = new Set([
+  "chinese-daily-reading",
+  "chinese-natal-reading",
   "dream-follow-up",
   "dream-interpretation",
   "monthly-analysis",
@@ -75,15 +108,8 @@ const AI_CONTENT_REPORT_REASONS = new Set([
   "misleading-or-inappropriate",
 ]);
 const AI_CONTENT_REPORT_DAILY_LIMIT = 10;
-const DAILY_REFLECTION_MESSAGES = [
-  "Tómate un momento para observar cómo te sientes hoy.",
-  "Anota una imagen o emoción que aún recuerdes de esta noche.",
-  "Una pausa breve puede ayudarte a escuchar lo que necesitas hoy.",
-  "No necesitas entender cada sueño para aprender de lo que te hizo sentir.",
-  "Observa tus emociones con curiosidad, sin convertirlas en un diagnóstico.",
-  "Guarda solo aquello que te resulte útil y deja ir el resto.",
-  "Tu propia experiencia tiene más peso que cualquier interpretación.",
-];
+const CHINESE_DAILY_CACHE_RETENTION_DAYS = 45;
+const CHINESE_FALLBACK_RETRY_MS = 6 * 60 * 60 * 1000;
 const openaiApiKey = defineSecret("OPENAI_API_KEY");
 const revenueCatRestApiKey = defineSecret("REVENUECAT_REST_API_KEY");
 const revenueCatWebhookAuth = defineSecret("REVENUECAT_WEBHOOK_AUTH");
@@ -338,6 +364,7 @@ async function deletePrivateUserState(uid) {
   await deleteUserFirestoreTree(uid);
   await Promise.all([
     getAiUsageRef(uid).delete(),
+    getChineseNatalReadingRef(uid).delete(),
     getPrivateEntitlementRef(uid).delete(),
     admin.firestore().recursiveDelete(productEventRateRef),
     admin.firestore().recursiveDelete(aiContentReportRateRef),
@@ -405,10 +432,25 @@ const getAiUsageRef = (uid) =>
       .collection("privateAiUsage")
       .doc(uid);
 
+const getChineseNatalReadingRef = (uid) =>
+  admin.firestore()
+      .collection("privateChineseNatalReadings")
+      .doc(uid);
+
+const getChineseDailyReadingRef = (dateKey) =>
+  admin.firestore()
+      .collection("privateChineseDailyReadings")
+      .doc(dateKey);
+
 const getPrivateEntitlementRef = (uid) =>
   admin.firestore()
       .collection("privateEntitlements")
       .doc(uid);
+
+const getClosedBetaProgramRef = () =>
+  admin.firestore()
+      .collection("privateBetaPrograms")
+      .doc(CLOSED_BETA_PROGRAM_ID);
 
 const getInstallationTrialRef = (installationId) => {
   if (!installationId) return null;
@@ -582,16 +624,106 @@ function getActivePremiumState(entitlementData) {
   return !premiumExpiresAt || premiumExpiresAt > Date.now();
 }
 
-async function getUserAccess(uid, authToken) {
-  const entitlementSnapshot = await getPrivateEntitlementRef(uid).get();
+function getClosedBetaEndsAtMs(programData = {}) {
+  const configuredEndsAt = getTimestampMillis(programData.endsAt);
+  if (!configuredEndsAt) return CLOSED_BETA_HARD_END_AT_MS;
+
+  return Math.min(configuredEndsAt, CLOSED_BETA_HARD_END_AT_MS);
+}
+
+function getClosedBetaMaxActivations(programData = {}) {
+  const configuredLimit = Math.floor(getCount(programData.maxActivations));
+  if (configuredLimit <= 0) return CLOSED_BETA_MAX_ACTIVATIONS;
+
+  return Math.min(configuredLimit, CLOSED_BETA_MAX_ACTIVATIONS);
+}
+
+function buildClosedBetaProgramState(
+    programData,
+    entitlementData,
+    {isAnonymous, isStorePremium, nowMs = Date.now()},
+) {
+  const betaAccess = entitlementData?.closedBeta || {};
+  const isCurrentProgram =
+    betaAccess.programId === CLOSED_BETA_PROGRAM_ID;
+  const claimed = Boolean(isCurrentProgram && betaAccess.activatedAt);
+  const endsAtMillis = getClosedBetaEndsAtMs(programData);
+  const grantedExpiresAt = getTimestampMillis(betaAccess.expiresAt);
+  const accessExpiresAtMillis = grantedExpiresAt ?
+    Math.min(grantedExpiresAt, endsAtMillis) :
+    endsAtMillis;
+  const accessEnabled = programData.accessEnabled !== false;
+  const active = Boolean(
+      isCurrentProgram &&
+      betaAccess.active &&
+      accessEnabled &&
+      accessExpiresAtMillis > nowMs,
+  );
+  const activationCount = getCount(programData.activationCount);
+  const maxActivations = getClosedBetaMaxActivations(programData);
+  const enabled = accessEnabled &&
+    programData.enabled !== false &&
+    endsAtMillis > nowMs;
+  const hasCapacity = activationCount < maxActivations;
+
+  return {
+    active,
+    canActivate: Boolean(
+        !isAnonymous &&
+        !isStorePremium &&
+        !claimed &&
+        enabled &&
+        hasCapacity,
+    ),
+    claimed,
+    enabled,
+    endsAtMillis,
+    hasCapacity,
+    maxActivations,
+  };
+}
+
+async function readUserAccess(uid, authToken) {
+  const isAnonymous = isAnonymousAuthToken(authToken);
+  const [entitlementSnapshot, betaProgramSnapshot] = await Promise.all([
+    getPrivateEntitlementRef(uid).get(),
+    getClosedBetaProgramRef().get(),
+  ]);
   const entitlementData = entitlementSnapshot.exists ?
     entitlementSnapshot.data() :
     {};
+  const betaProgramData = betaProgramSnapshot.exists ?
+    betaProgramSnapshot.data() :
+    {};
+  const isStorePremium = getActivePremiumState(entitlementData);
+  const betaProgram = buildClosedBetaProgramState(
+      betaProgramData,
+      entitlementData,
+      {isAnonymous, isStorePremium},
+  );
+  const isBeta = betaProgram.active && !isStorePremium;
 
   return {
-    isAnonymous: isAnonymousAuthToken(authToken),
-    isPremium: getActivePremiumState(entitlementData),
+    betaProgram,
+    isAnonymous,
+    isBeta,
+    isPremium: isStorePremium || isBeta,
+    isStorePremium,
   };
+}
+
+async function getUserAccess(uid, authToken) {
+  const currentAccess = await readUserAccess(uid, authToken);
+
+  if (!currentAccess.betaProgram.canActivate) return currentAccess;
+
+  try {
+    await activateClosedBetaForUser(uid, authToken, "automatic");
+    return readUserAccess(uid, authToken);
+  } catch (error) {
+    console.error("No se pudo activar automaticamente la prueba:", error);
+    return currentAccess;
+  }
 }
 
 async function buildUserAccessStatus(
@@ -615,6 +747,10 @@ async function buildUserAccessStatus(
   const premiumMonthlyUsed = usage.premiumMonthKey === monthKey ?
     getCount(usage.premiumMonthInterpretationCount) :
     0;
+  const betaInterpretationUsed =
+    usage.closedBetaProgramId === CLOSED_BETA_PROGRAM_ID ?
+      getCount(usage.closedBetaInterpretationCount) :
+      0;
 
   let interpretationLimit = FREE_INTERPRETATION_LIMIT;
   let interpretationRemaining = Math.max(
@@ -633,6 +769,15 @@ async function buildUserAccessStatus(
     if (interpretationRemaining === 0 || installationTrial.guestDemoUsed) {
       interpretationRemaining = 0;
       blockedReason = "guest-demo-used";
+    }
+  } else if (access.isBeta) {
+    interpretationLimit = CLOSED_BETA_INTERPRETATION_LIMIT;
+    interpretationRemaining = Math.max(
+        CLOSED_BETA_INTERPRETATION_LIMIT - betaInterpretationUsed,
+        0,
+    );
+    if (interpretationRemaining === 0) {
+      blockedReason = "closed-beta-interpretation-limit";
     }
   } else if (access.isPremium) {
     interpretationLimit = PREMIUM_MONTHLY_INTERPRETATION_LIMIT;
@@ -653,10 +798,23 @@ async function buildUserAccessStatus(
   return {
     accountType: access.isAnonymous ?
       "guest" :
-      access.isPremium ? "premium" : "free",
+      access.isBeta ? "beta" :
+        access.isPremium ? "premium" : "free",
+    betaProgram: {
+      active: access.betaProgram.active,
+      canActivate: access.betaProgram.canActivate,
+      enabled: access.betaProgram.enabled,
+      endsAt: new Date(access.betaProgram.endsAtMillis).toISOString(),
+      endsAtMillis: access.betaProgram.endsAtMillis,
+      hasCapacity: access.betaProgram.hasCapacity,
+      interpretationLimit: CLOSED_BETA_INTERPRETATION_LIMIT,
+      programId: CLOSED_BETA_PROGRAM_ID,
+    },
     isGuest: access.isAnonymous,
+    isBeta: access.isBeta,
     isPremium: access.isPremium,
     limits: {
+      closedBetaInterpretations: CLOSED_BETA_INTERPRETATION_LIMIT,
       freeInterpretations: FREE_INTERPRETATION_LIMIT,
       guestInterpretations: GUEST_INTERPRETATION_LIMIT,
       premiumMonthlyInterpretations: PREMIUM_MONTHLY_INTERPRETATION_LIMIT,
@@ -669,12 +827,15 @@ async function buildUserAccessStatus(
       retryAt: retryAtMillis ? new Date(retryAtMillis).toISOString() : null,
       retryAtMillis,
       totalUsed: interpretationCount,
+      betaUsed: betaInterpretationUsed,
       premiumMonthlyUsed,
-      periodKey: access.isPremium ? monthKey : null,
-      resetsAt: access.isPremium ?
+      periodKey: access.isBeta ? CLOSED_BETA_PROGRAM_ID :
+        access.isPremium ? monthKey : null,
+      resetsAt: access.isBeta ? null : access.isPremium ?
         new Date(getNextUtcMonthMillis(nowMs)).toISOString() :
         null,
-      resetsAtMillis: access.isPremium ? getNextUtcMonthMillis(nowMs) : null,
+      resetsAtMillis: access.isBeta ? null :
+        access.isPremium ? getNextUtcMonthMillis(nowMs) : null,
     },
     monthlyAnalysis: {
       minimumDreams: MONTHLY_EMOTIONAL_ANALYSIS_MIN_DREAMS,
@@ -686,6 +847,108 @@ async function buildUserAccessStatus(
       nextAvailableAtMillis: nextMonthlyAnalysisAt,
     },
   };
+}
+
+async function activateClosedBetaForUser(
+    uid,
+    authToken,
+    activationSource = "manual",
+) {
+  if (isAnonymousAuthToken(authToken)) {
+    createAccountRequiredError(
+        "Crea una cuenta para activar Premium durante la prueba.",
+        "closed-beta-access",
+    );
+  }
+
+  const entitlementRef = getPrivateEntitlementRef(uid);
+  const programRef = getClosedBetaProgramRef();
+  let activationResult = null;
+
+  await admin.firestore().runTransaction(async (transaction) => {
+    const [entitlementSnapshot, programSnapshot] = await Promise.all([
+      transaction.get(entitlementRef),
+      transaction.get(programRef),
+    ]);
+    const entitlementData = entitlementSnapshot.exists ?
+      entitlementSnapshot.data() :
+      {};
+    const programData = programSnapshot.exists ?
+      programSnapshot.data() :
+      {};
+    const isStorePremium = getActivePremiumState(entitlementData);
+    const betaProgram = buildClosedBetaProgramState(
+        programData,
+        entitlementData,
+        {isAnonymous: false, isStorePremium},
+    );
+
+    if (isStorePremium) {
+      activationResult = {activated: false, alreadyPremium: true};
+      return;
+    }
+
+    if (betaProgram.active) {
+      activationResult = {activated: false, alreadyActive: true};
+      return;
+    }
+
+    if (betaProgram.claimed) {
+      throw new HttpsError(
+          "failed-precondition",
+          "Este acceso de prueba ya fue utilizado por la cuenta.",
+          {reason: "closed-beta-already-claimed"},
+      );
+    }
+
+    if (!betaProgram.enabled) {
+      throw new HttpsError(
+          "failed-precondition",
+          "La activacion gratuita de la prueba cerrada ha terminado.",
+          {reason: "closed-beta-ended"},
+      );
+    }
+
+    if (!betaProgram.hasCapacity) {
+      createResourceExhaustedError(
+          "Ya se asignaron todos los accesos Premium de esta prueba.",
+          {reason: "closed-beta-capacity-reached"},
+      );
+    }
+
+    transaction.set(entitlementRef, {
+      closedBeta: {
+        active: true,
+        activationSource,
+        activatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        expiresAt: toTimestamp(betaProgram.endsAtMillis),
+        interpretationLimit: CLOSED_BETA_INTERPRETATION_LIMIT,
+        programId: CLOSED_BETA_PROGRAM_ID,
+      },
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, {merge: true});
+
+    const programUpdates = {
+      activationCount: getCount(programData.activationCount) + 1,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    };
+    if (!programSnapshot.exists) {
+      Object.assign(programUpdates, {
+        accessEnabled: true,
+        enabled: true,
+        endsAt: toTimestamp(CLOSED_BETA_HARD_END_AT_MS),
+        maxActivations: CLOSED_BETA_MAX_ACTIVATIONS,
+        programId: CLOSED_BETA_PROGRAM_ID,
+      });
+    }
+    transaction.set(programRef, programUpdates, {merge: true});
+    activationResult = {
+      activated: true,
+      endsAtMillis: betaProgram.endsAtMillis,
+    };
+  });
+
+  return activationResult;
 }
 
 function assertRegisteredAccount(access, feature) {
@@ -901,6 +1164,10 @@ async function claimDreamInterpretationQuota(
     const premiumMonthlyUsed = usage.premiumMonthKey === premiumMonthKey ?
       getCount(usage.premiumMonthInterpretationCount) :
       0;
+    const betaInterpretationUsed =
+      usage.closedBetaProgramId === CLOSED_BETA_PROGRAM_ID ?
+        getCount(usage.closedBetaInterpretationCount) :
+        0;
 
     if (
       access?.isAnonymous &&
@@ -932,7 +1199,21 @@ async function claimDreamInterpretationQuota(
     }
 
     if (
+      access?.isBeta &&
+      betaInterpretationUsed >= CLOSED_BETA_INTERPRETATION_LIMIT
+    ) {
+      createResourceExhaustedError(
+          "Ya usaste las lecturas incluidas en la prueba cerrada.",
+          {
+            reason: "closed-beta-interpretation-limit",
+            limit: CLOSED_BETA_INTERPRETATION_LIMIT,
+          },
+      );
+    }
+
+    if (
       access?.isPremium &&
+      !access?.isBeta &&
       premiumMonthlyUsed >= PREMIUM_MONTHLY_INTERPRETATION_LIMIT
     ) {
       const retryAtMillis = getNextUtcMonthMillis(nowMs);
@@ -1027,7 +1308,16 @@ async function completeDreamInterpretationQuota(
     const premiumMonthlyUsed = usage.premiumMonthKey === premiumMonthKey ?
       getCount(usage.premiumMonthInterpretationCount) :
       0;
-    const quotaUpdates = access?.isPremium ? {
+    const betaInterpretationUsed =
+      usage.closedBetaProgramId === CLOSED_BETA_PROGRAM_ID ?
+        getCount(usage.closedBetaInterpretationCount) :
+        0;
+    const quotaUpdates = access?.isBeta ? {
+      closedBetaInterpretationCount: betaInterpretationUsed + 1,
+      closedBetaProgramId: CLOSED_BETA_PROGRAM_ID,
+      nextInterpretationAvailableAt:
+        admin.firestore.FieldValue.delete(),
+    } : access?.isPremium ? {
       nextInterpretationAvailableAt:
         admin.firestore.FieldValue.delete(),
       premiumMonthKey,
@@ -1055,8 +1345,8 @@ async function completeDreamInterpretationQuota(
           activeInterpretationReservation:
             admin.firestore.FieldValue.delete(),
           lastInterpretationAt: toTimestamp(nowMs),
-          lastInterpretationPlan: access?.isPremium ?
-            "premium" :
+          lastInterpretationPlan: access?.isBeta ?
+            "closed-beta" : access?.isPremium ? "premium" :
             access?.isAnonymous ? "guest" : "free",
           ...quotaUpdates,
           interpretationCount: admin.firestore.FieldValue.increment(1),
@@ -1367,6 +1657,252 @@ async function releaseDreamSessionAction(uid, dreamSessionId, actionField) {
   );
 }
 
+function getUtcDateKey(offsetDays = 0) {
+  return new Date(Date.now() + offsetDays * DAY_IN_MS)
+      .toISOString()
+      .slice(0, 10);
+}
+
+function assertChineseBirthDate(dateKey) {
+  try {
+    const {year} = parseDateParts(dateKey);
+    const todayKey = getUtcDateKey();
+    if (year < 1900 || dateKey > todayKey) throw new Error("out-of-range");
+  } catch (error) {
+    throw new HttpsError(
+        "invalid-argument",
+        "Indica una fecha de nacimiento válida entre 1900 y hoy.",
+        {reason: "invalid-birth-date"},
+    );
+  }
+}
+
+function assertChineseDailyDate(dateKey) {
+  try {
+    parseDateParts(dateKey);
+    const allowedDates = new Set([
+      getUtcDateKey(-1),
+      getUtcDateKey(),
+      getUtcDateKey(1),
+    ]);
+    if (!allowedDates.has(dateKey)) throw new Error("out-of-range");
+  } catch (error) {
+    throw new HttpsError(
+        "invalid-argument",
+        "La lectura diaria solo está disponible para la fecha local actual.",
+        {reason: "invalid-daily-date"},
+    );
+  }
+}
+
+function readChineseYearBoundary(data) {
+  const yearBoundary = readString(data, "yearBoundary", {maxLength: 30}) ||
+    "lunar_new_year";
+  if (!["lunar_new_year", "li_chun"].includes(yearBoundary)) {
+    throw new HttpsError(
+        "invalid-argument",
+        "La convención del año chino no es válida.",
+    );
+  }
+  return yearBoundary;
+}
+
+function readChineseBirthTime(data) {
+  const birthTime = readString(data, "birthTime", {maxLength: 5});
+  if (birthTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(birthTime)) {
+    throw new HttpsError(
+        "invalid-argument",
+        "La hora de nacimiento debe usar el formato HH:MM.",
+        {reason: "invalid-birth-time"},
+    );
+  }
+  return birthTime;
+}
+
+function readChineseAnimalId(data) {
+  const animalId = readString(data, "animalId", {
+    required: true,
+    maxLength: 20,
+  });
+  const isKnown = CHINESE_ZODIAC_ANIMALS.some(
+      (animal) => animal.id === animalId,
+  );
+  if (!isKnown) {
+    throw new HttpsError(
+        "invalid-argument",
+        "El signo chino no es válido.",
+    );
+  }
+  return animalId;
+}
+
+function getPublicChineseChart(chart) {
+  const publicChart = {...chart};
+  delete publicChart.profileHash;
+  return publicChart;
+}
+
+async function claimChineseNatalGeneration(uid) {
+  const usageRef = getAiUsageRef(uid);
+  const dayKey = getUtcDateKey();
+
+  await admin.firestore().runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(usageRef);
+    const usage = snapshot.exists ? snapshot.data() : {};
+    const count = usage.chineseNatalDayKey === dayKey ?
+      getCount(usage.chineseNatalGenerationCount) : 0;
+
+    if (count >= 3) {
+      createResourceExhaustedError(
+          "Has actualizado tu carta varias veces hoy. Inténtalo mañana.",
+          {reason: "chinese-natal-daily-limit"},
+      );
+    }
+
+    transaction.set(usageRef, {
+      chineseNatalDayKey: dayKey,
+      chineseNatalGenerationCount: count + 1,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, {merge: true});
+  });
+}
+
+async function getOrGenerateChineseNatalReading({
+  apiKey,
+  chart,
+  uid,
+}) {
+  const cacheRef = getChineseNatalReadingRef(uid);
+  const cacheSnapshot = await cacheRef.get();
+  const cache = cacheSnapshot.exists ? cacheSnapshot.data() : {};
+
+  if (
+    cache.profileHash === chart.profileHash &&
+    cache.contentVersion === CHINESE_CONTENT_VERSION &&
+    cache.reading &&
+    (
+      cache.source === "generated" ||
+      Date.now() - getCount(cache.generatedAtMillis) <
+        CHINESE_FALLBACK_RETRY_MS
+    )
+  ) {
+    return {
+      reading: cache.reading,
+      source: cache.source || "generated",
+      generatedAtMillis: getCount(cache.generatedAtMillis),
+      cached: true,
+    };
+  }
+
+  await claimChineseNatalGeneration(uid);
+  const fallbackReading = buildNatalFallback(chart);
+  let reading = fallbackReading;
+  let source = "curated_fallback";
+
+  try {
+    reading = await obtenerLecturaNatalChina(
+        apiKey,
+        getPublicChineseChart(chart),
+        fallbackReading,
+        createOpenAiUsageRecorder(uid, "chineseNatalReading"),
+    );
+    source = "generated";
+  } catch (error) {
+    console.error("Error generando la carta china; se usa respaldo:", error);
+  }
+
+  const generatedAtMillis = Date.now();
+  await cacheRef.set({
+    calculationVersion: CHINESE_CALCULATION_VERSION,
+    contentVersion: CHINESE_CONTENT_VERSION,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    generatedAtMillis,
+    profileHash: chart.profileHash,
+    reading,
+    source,
+    uid,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  return {reading, source, generatedAtMillis, cached: false};
+}
+
+async function getOrGenerateChineseDailyReading({
+  animalId,
+  apiKey,
+  dateKey,
+  usageUid,
+}) {
+  const cacheRef = getChineseDailyReadingRef(dateKey);
+  const cacheSnapshot = await cacheRef.get();
+  const cached = cacheSnapshot.get(`readings.${animalId}`);
+
+  if (
+    cached?.contentVersion === CHINESE_CONTENT_VERSION &&
+    cached?.calculationVersion === CHINESE_CALCULATION_VERSION &&
+    (
+      cached?.source === "generated" ||
+      Date.now() - getCount(cached?.generatedAtMillis) <
+        CHINESE_FALLBACK_RETRY_MS
+    )
+  ) {
+    return {...cached, cached: true};
+  }
+
+  const context = calculateDailyContext(dateKey, animalId);
+  const fallbackReading = buildDailyFallback(context);
+  let reading = fallbackReading;
+  let source = "curated_fallback";
+
+  try {
+    reading = await obtenerLecturaDiariaChina(
+        apiKey,
+        context,
+        fallbackReading,
+        createOpenAiUsageRecorder(usageUid, "chineseDailyReading"),
+    );
+    source = "generated";
+  } catch (error) {
+    console.error(
+        `Error generando lectura china ${dateKey}/${animalId}; respaldo:`,
+        error,
+    );
+  }
+
+  const payload = {
+    calculationVersion: CHINESE_CALCULATION_VERSION,
+    contentVersion: CHINESE_CONTENT_VERSION,
+    context,
+    generatedAtMillis: Date.now(),
+    reading,
+    source,
+  };
+  await cacheRef.set({
+    calculationVersion: CHINESE_CALCULATION_VERSION,
+    contentVersion: CHINESE_CONTENT_VERSION,
+    date: dateKey,
+    readings: {[animalId]: payload},
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  }, {merge: true});
+
+  return {...payload, cached: false};
+}
+
+async function removeExpiredChineseDailyReadings() {
+  const cutoffKey = getUtcDateKey(-CHINESE_DAILY_CACHE_RETENTION_DAYS);
+  const snapshot = await admin.firestore()
+      .collection("privateChineseDailyReadings")
+      .where("date", "<", cutoffKey)
+      .limit(400)
+      .get();
+  if (snapshot.empty) return 0;
+
+  const batch = admin.firestore().batch();
+  snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+  await batch.commit();
+  return snapshot.size;
+}
+
 function aiFunction(handler) {
   return onCall(
       {
@@ -1424,6 +1960,52 @@ exports.getAccessStatus = onCall(
           request.auth.token,
           installationId,
       );
+    },
+);
+
+exports.activateClosedBetaAccess = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      region: REGION,
+      timeoutSeconds: 30,
+    },
+    async (request) => {
+      requireAuth(request);
+      const installationId = readString(
+          request.data || {},
+          "installationId",
+          {maxLength: 160},
+      );
+
+      try {
+        const result = await activateClosedBetaForUser(
+            request.auth.uid,
+            request.auth.token,
+        );
+        await touchUserActivity(
+            request.auth.uid,
+            request.auth.token,
+        ).catch((error) => {
+          console.error("Error registrando actividad de beta:", error);
+        });
+
+        return {
+          ...result,
+          accessStatus: await buildUserAccessStatus(
+              request.auth.uid,
+              request.auth.token,
+              installationId,
+          ),
+        };
+      } catch (error) {
+        if (error instanceof HttpsError) throw error;
+
+        console.error("Error activando el acceso de prueba:", error);
+        throw new HttpsError(
+            "internal",
+            "No se pudo activar Premium durante la prueba.",
+        );
+      }
     },
 );
 
@@ -2084,64 +2666,106 @@ exports.findEmotionalPattern = aiFunction(async (
   }
 });
 
-async function sendPushNotification(token, message) {
-  const expoPushEndpoint = "https://exp.host/--/api/v2/push/send";
-  const payload = {
-    to: token,
-    sound: "default",
-    title: "Reflexión del Día",
-    body: message,
-  };
+exports.getChineseNatalReading = aiFunction(async (
+    data,
+    apiKey,
+    uid,
+) => {
+  const birthDate = readString(data, "birthDate", {
+    required: true,
+    maxLength: 10,
+  });
+  const birthTime = readChineseBirthTime(data);
+  const yearBoundary = readChineseYearBoundary(data);
+  readString(data, "birthTimezone", {maxLength: 80});
+  assertChineseBirthDate(birthDate);
 
+  let chart;
   try {
-    const response = await axios.post(
-        expoPushEndpoint,
-        payload,
-        {
-          headers: {
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-          },
-        },
-    );
-    console.log("Notificación enviada:", response.data);
+    chart = calculateNatalProfile({
+      birthDate,
+      birthTime,
+      yearBoundary,
+    });
   } catch (error) {
-    console.error("Error al enviar la notificación:", error);
+    console.error("Error calculando la carta china:", error);
+    throw new HttpsError(
+        "invalid-argument",
+        "No se pudo calcular la carta con esos datos.",
+        {reason: "invalid-chinese-profile"},
+    );
   }
-}
 
-exports.dailyReflection = onSchedule(
+  const result = await getOrGenerateChineseNatalReading({
+    apiKey,
+    chart,
+    uid,
+  });
+
+  return {
+    ...result,
+    chart: getPublicChineseChart(chart),
+    generatedAt: result.generatedAtMillis || Date.now(),
+  };
+});
+
+exports.getChineseDailyReading = aiFunction(async (
+    data,
+    apiKey,
+    uid,
+) => {
+  const dateKey = readString(data, "date", {
+    required: true,
+    maxLength: 10,
+  });
+  const animalId = readChineseAnimalId(data);
+  assertChineseDailyDate(dateKey);
+
+  const result = await getOrGenerateChineseDailyReading({
+    animalId,
+    apiKey,
+    dateKey,
+    usageUid: "_system_chinese_daily",
+  });
+
+  return {
+    ...result,
+    generatedAt: result.generatedAtMillis || Date.now(),
+  };
+});
+
+exports.generateChineseDailyReadings = onSchedule(
     {
-      schedule: "every 24 hours",
+      schedule: "15 1 * * *",
       timeZone: "UTC",
       region: REGION,
+      secrets: [openaiApiKey],
+      timeoutSeconds: 540,
     },
     async () => {
-      const dayIndex = Math.floor(Date.now() / DAY_IN_MS);
-      const reflectionMessage = DAILY_REFLECTION_MESSAGES[
-          dayIndex % DAILY_REFLECTION_MESSAGES.length
-      ];
+      const dates = [getUtcDateKey(), getUtcDateKey(1)];
+      let generatedCount = 0;
 
-      try {
-        const usersSnapshot = await admin.firestore()
-            .collection("users")
-            .get();
-        const sendNotifications = usersSnapshot.docs.map(async (doc) => {
-          const data = doc.data();
-          if (data.fcmToken) {
-            return sendPushNotification(data.fcmToken, reflectionMessage);
-          }
-
-          console.log(`No hay token para el usuario ${doc.id}`);
-          return null;
-        });
-
-        await Promise.all(sendNotifications);
-        console.log("Notificaciones enviadas exitosamente.");
-      } catch (error) {
-        console.error("Error al enviar notificaciones:", error);
+      for (const dateKey of dates) {
+        for (let index = 0; index < CHINESE_ZODIAC_ANIMALS.length; index += 3) {
+          const group = CHINESE_ZODIAC_ANIMALS.slice(index, index + 3);
+          const results = await Promise.all(group.map((animal) =>
+            getOrGenerateChineseDailyReading({
+              animalId: animal.id,
+              apiKey: openaiApiKey.value(),
+              dateKey,
+              usageUid: "_system_chinese_daily",
+            }),
+          ));
+          generatedCount += results.filter((result) => !result.cached).length;
+        }
       }
 
+      const deletedCount = await removeExpiredChineseDailyReadings();
+      console.log(
+          `Horóscopos chinos preparados: ${generatedCount}; ` +
+          `cachés antiguos eliminados: ${deletedCount}.`,
+      );
       return null;
     },
 );

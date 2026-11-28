@@ -12,7 +12,10 @@ import {
 } from 'react-native';
 import AppIcon from '../components/AppIcon';
 import { GlobalContext } from '../GlobalContext';
-import { PROFILE_QUESTIONS } from '../domain/profile';
+import {
+  PROFILE_QUESTIONS,
+  PROFILE_RESPONSE_MAX_LENGTH,
+} from '../domain/profile';
 import { radii, screenPadding, spacing, typography } from '../theme/tokens';
 import { useAppTheme, useThemeStyles } from '../theme/ThemeContext';
 
@@ -25,14 +28,14 @@ const QUESTION_GROUPS = [
   },
   {
     id: 'balance',
-    title: 'Cómo atravieso lo que siento',
-    description: 'Tus formas de afrontar, descansar y recuperar equilibrio.',
+    title: 'Cómo cuido de mí',
+    description: 'Lo que haces para sentirte mejor, descansar o recuperar la calma.',
     questionIndexes: [2, 3],
   },
   {
     id: 'relationships',
-    title: 'Relaciones e historia personal',
-    description: 'Lo que compartes, tus vínculos y experiencias importantes.',
+    title: 'Personas y experiencias importantes',
+    description: 'Cómo te sientes con los demás y qué momentos te han marcado.',
     questionIndexes: [4, 5, 6],
   },
 ];
@@ -49,6 +52,7 @@ function AutoResizingTextInput({ value, onChangeText, placeholder, style }) {
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor={colors.subtle}
+      maxLength={PROFILE_RESPONSE_MAX_LENGTH}
       multiline
       onContentSizeChange={event =>
         setContentHeight(event.nativeEvent.contentSize.height)
@@ -83,13 +87,27 @@ function SettingsRow({ icon, title, text, onPress, tone = 'default' }) {
 }
 
 export default function Perfil({ navigation, user, signOut }) {
-  const { respuestas, updateRespuestas } = useContext(GlobalContext);
+  const {
+    profileSyncEnabled,
+    profileSyncStatus,
+    respuestas,
+    updateRespuestas,
+  } = useContext(GlobalContext);
   const { colors } = useAppTheme();
   const styles = useThemeStyles(createStyles);
   const [expandedGroup, setExpandedGroup] = useState('');
   const completedQuestions = PROFILE_QUESTIONS.filter(
     item => respuestas[item.key]?.trim()
   ).length;
+  const storageStatusText = user && !user.isAnonymous
+    ? profileSyncStatus === 'error'
+      ? 'Tus respuestas están en este teléfono. No hemos podido actualizar la copia de tu cuenta.'
+      : profileSyncEnabled
+        ? profileSyncStatus === 'saving'
+          ? 'Tus respuestas están en este teléfono. Actualizando la copia de tu cuenta...'
+          : 'Tus respuestas están protegidas en este teléfono y guardadas en tu cuenta.'
+        : 'Tus respuestas están protegidas en este teléfono. Puedes guardar una copia desde Ajustes.'
+    : 'Tus respuestas están protegidas en este teléfono. Si borras la app, no podrás recuperarlas.';
 
   const groups = useMemo(
     () => QUESTION_GROUPS.map(group => ({
@@ -140,15 +158,15 @@ export default function Perfil({ navigation, user, signOut }) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.eyebrow}>TU ESPACIO</Text>
-        <Text style={styles.title}>Contexto que solo tú decides compartir.</Text>
+        <Text style={styles.title}>Cuéntale a Lunentra solo lo que tú quieras.</Text>
         <Text style={styles.introText}>
-          Estas respuestas opcionales ayudan a evitar lecturas genéricas y dan
-          prioridad a tu propia experiencia.
+          Responder es opcional. Lo que cuentes ayudará a que tus lecturas tengan
+          más en cuenta tu situación y cómo te sientes.
         </Text>
 
         <View style={styles.progressBlock}>
           <View style={styles.progressHeader}>
-            <Text style={styles.progressTitle}>Contexto completado</Text>
+            <Text style={styles.progressTitle}>Preguntas respondidas</Text>
             <Text style={styles.progressCount}>
               {completedQuestions}/{PROFILE_QUESTIONS.length}
             </Text>
@@ -164,13 +182,13 @@ export default function Perfil({ navigation, user, signOut }) {
           <View style={styles.privacyRow}>
             <AppIcon name="shield" size={16} color={colors.success} />
             <Text style={styles.privacyText}>
-              Se guarda cifrado en este dispositivo.
+              {storageStatusText}
             </Text>
           </View>
         </View>
 
         <View style={styles.groupsSection}>
-          <Text style={styles.sectionTitle}>Mi contexto personal</Text>
+          <Text style={styles.sectionTitle}>Sobre mí</Text>
           {groups.map(group => {
             const expanded = expandedGroup === group.id;
             const completedInGroup = group.questions.filter(
@@ -205,7 +223,7 @@ export default function Perfil({ navigation, user, signOut }) {
                       <View key={item.key} style={styles.questionBlock}>
                         <Text style={styles.question}>{item.pregunta}</Text>
                         <AutoResizingTextInput
-                          placeholder="Tu respuesta (opcional)"
+                          placeholder="Escribe aquí si quieres"
                           value={respuestas[item.key]}
                           onChangeText={text => handleChange(item.key, text)}
                           style={styles.input}
@@ -220,25 +238,34 @@ export default function Perfil({ navigation, user, signOut }) {
         </View>
 
         <View style={styles.accountSection}>
-          <Text style={styles.sectionTitle}>Cuenta y control</Text>
+          <Text style={styles.sectionTitle}>Mi cuenta y la app</Text>
           {user?.isAnonymous ? (
             <SettingsRow
               icon="profile"
               title="Crear una cuenta"
-              text="Conserva el recorrido de esta sesión"
+              text="Conserva lo que ya has hecho al crear tu cuenta"
               onPress={() => navigation.navigate('Cuenta')}
             />
           ) : null}
           <SettingsRow
+            icon="calendar"
+            title="Horóscopo chino"
+            text="Tu carta, elementos y lectura simbólica diaria"
+            onPress={() => navigation.navigate('HoroscopoChino')}
+          />
+          <SettingsRow
             icon="sparkles"
-            title="Plan y Premium"
-            text="Consulta tus lecturas disponibles"
-            onPress={() => navigation.navigate('PlanPremium')}
+            title="Planes y Premium"
+            text="Consulta precios y lo que incluye cada plan"
+            onPress={() => navigation.navigate('PlanPremium', {
+              reason: '',
+              source: 'profile',
+            })}
           />
           <SettingsRow
             icon="settings"
-            title="Configuración"
-            text="Apariencia, privacidad y control"
+            title="Ajustes"
+            text="Aspecto, privacidad, copias y recordatorios"
             onPress={() => navigation.navigate('Configuracion')}
           />
           <SettingsRow
@@ -294,7 +321,13 @@ const createStyles = colors => StyleSheet.create({
     height: '100%',
   },
   privacyRow: { alignItems: 'center', flexDirection: 'row', marginTop: spacing.md },
-  privacyText: { color: colors.muted, fontSize: 11, marginLeft: 6 },
+  privacyText: {
+    color: colors.muted,
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    marginLeft: 6,
+  },
   groupsSection: { marginTop: spacing.xxxl },
   sectionTitle: { ...typography.sectionTitle, color: colors.ink },
   group: { borderBottomColor: colors.line, borderBottomWidth: 1 },

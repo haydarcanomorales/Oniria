@@ -22,7 +22,8 @@
         "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://post-it-72f0b.web.app/privacy",
         "EXPO_PUBLIC_TERMS_URL": "https://post-it-72f0b.web.app/terms",
         "EXPO_PUBLIC_ACCOUNT_DELETION_URL": "https://post-it-72f0b.web.app/delete-account"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -41,11 +42,13 @@
         "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://post-it-72f0b.web.app/privacy",
         "EXPO_PUBLIC_TERMS_URL": "https://post-it-72f0b.web.app/terms",
         "EXPO_PUBLIC_ACCOUNT_DELETION_URL": "https://post-it-72f0b.web.app/delete-account"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
       "credentialsSource": "local",
+      "environment": "production",
       "env": {
         "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyDw8UnEfTp8emNxUFKy_D21DwzUeJaJ5hU",
         "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "post-it-72f0b.firebaseapp.com",
@@ -60,7 +63,8 @@
         "EXPO_PUBLIC_PRIVACY_POLICY_URL": "https://post-it-72f0b.web.app/privacy",
         "EXPO_PUBLIC_TERMS_URL": "https://post-it-72f0b.web.app/terms",
         "EXPO_PUBLIC_ACCOUNT_DELETION_URL": "https://post-it-72f0b.web.app/delete-account"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

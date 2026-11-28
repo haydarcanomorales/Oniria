@@ -6,34 +6,38 @@ Lunentra
 
 ## Descripción breve
 
-Registra tus sueños, explora sus emociones y reconoce patrones personales.
+Explora sueños, patrones emocionales y tu horóscopo chino simbólico.
 
 ## Descripción completa
 
-Lunentra es un diario privado de sueños pensado para la reflexión personal. Registra lo que recuerdas al despertar, añade cómo te sentiste y conserva tus experiencias en un espacio tranquilo y ordenado.
+Lunentra convierte lo que recuerdas de un sueño en una lectura personal para ayudarte a explorar emociones, posibles asociaciones y cambios que se repiten con el tiempo.
 
-Cuando tú lo decidas, puedes solicitar una lectura orientativa generada con inteligencia artificial. Lunentra te ayuda a explorar emociones, temas recurrentes y posibles asociaciones, sin presentar sus respuestas como hechos ni como diagnósticos.
+La inteligencia artificial es el centro de la experiencia: cada registro guardado nace de una lectura que puede tener en cuenta el contexto personal que decidas aportar. Las respuestas presentan posibilidades para la reflexión, nunca hechos ni diagnósticos.
 
 Con Lunentra puedes:
 
-• Guardar sueños y emociones en un diario cifrado en tu dispositivo.
-• Explorar lecturas orientativas mediante IA con consentimiento previo.
+• Recibir lecturas orientativas mediante IA con consentimiento previo.
 • Añadir contexto personal para recibir reflexiones más relevantes.
-• Revisar patrones emocionales y temas recurrentes de tus registros.
+• Extraer emociones y conservar cada lectura en un historial cifrado.
+• Explorar gráficos, estadísticas y temas recurrentes de tus registros.
+• Generar una lectura profunda de patrones a partir de 6 registros.
+• Hacer una ampliación para profundizar en cada lectura.
+• Calcular tu animal, elemento y carta china con hora opcional.
+• Consultar una lectura general y un horóscopo chino diario compartido por signo.
 • Acceder con Google o correo electrónico, o probar la app como invitado.
-• Controlar el consentimiento de IA y borrar tus datos locales o tu cuenta.
+• Controlar el consentimiento de IA, las copias privadas y el borrado de tus datos o tu cuenta.
 
 Privacidad bajo tu control
 
-El diario, el perfil, las emociones y los análisis se almacenan cifrados en tu dispositivo y no se sincronizan automáticamente con una nube. Solo se envían el sueño y el contexto necesario cuando aceptas usar una función de IA. Puedes revocar ese consentimiento desde la configuración.
+El historial, el perfil, los datos natales, las emociones y los análisis se almacenan cifrados en tu dispositivo y no se sincronizan automáticamente. Con una cuenta puedes activar por separado una copia privada del diario y otra del contexto personal para recuperarlos. Solo se envían datos a la IA cuando aceptas usar una función que los necesita. Puedes cambiar estas decisiones desde la configuración.
 
 Lunentra ofrece funciones gratuitas y un plan Premium con opciones mensual y anual. Las suscripciones se renuevan automáticamente y pueden administrarse o cancelarse desde Google Play.
 
-Lunentra es una herramienta de bienestar y reflexión personal. No ofrece asesoramiento médico, psicológico ni terapéutico, y no sustituye la atención de un profesional cualificado.
+Lunentra es una herramienta de bienestar y reflexión personal. El horóscopo chino es contenido cultural y simbólico: no predice hechos ni debe dirigir decisiones importantes. Lunentra no ofrece asesoramiento médico, psicológico ni terapéutico, y no sustituye la atención de un profesional cualificado.
 
-## Notas de la versión 1.0.0 (código 6)
+## Notas de la próxima versión de prueba
 
-Primera versión pública de Lunentra: diario privado de sueños, lecturas orientativas con IA, registro de emociones, análisis de patrones y plan Premium. Incluye acceso con Google o correo, modo invitado, controles de privacidad y eliminación de cuenta.
+Lunentra presenta ahora con más claridad su propuesta de análisis emocional mediante IA. Esta versión mejora la verificación de instalaciones con Firebase App Check, el inicio de sesión, los mensajes del plan Premium y la recuperación ante errores de conexión.
 
 ## Datos de contacto y enlaces
 
@@ -49,12 +53,12 @@ Primera versión pública de Lunentra: diario privado de sueños, lecturas orien
 
 ## Capturas reales pendientes
 
-Google Play necesita al menos dos capturas de teléfono. Deben capturarse desde una compilación real, sin datos personales ni diarios auténticos. Orden recomendado:
+Google Play necesita al menos dos capturas de teléfono. Deben capturarse desde una compilación real, sin datos personales ni sueños auténticos. Orden recomendado:
 
-1. Inicio de Lunentra y acceso al diario.
-2. Formulario para registrar un sueño.
+1. Inicio de Lunentra y acceso a una nueva lectura.
+2. Formulario para describir un sueño.
 3. Ejemplo ficticio de lectura orientativa con IA.
 4. Vista de patrones emocionales.
-5. Pantalla de privacidad y almacenamiento local cifrado.
+5. Pantalla de privacidad, almacenamiento local cifrado y copias privadas.
 
 No usar imágenes generadas como si fueran capturas de la aplicación.

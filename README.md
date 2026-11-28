@@ -2,24 +2,26 @@
 
 ![Lunentra](store-assets/feature-graphic-1024x500.png)
 
-Aplicación Android de diario de sueños con interpretaciones asistidas por IA, diseñada para conservar la privacidad del contenido personal y ofrecer continuidad entre sesiones.
+Aplicación Android de análisis emocional de sueños mediante IA, diseñada para reconocer patrones personales sin presentar sus lecturas como diagnósticos.
 
 ## Estado actual
 
 - Aplicación funcional en dispositivo Android real.
 - Interpretaciones de OpenAI y persistencia verificadas.
 - Compra de prueba de RevenueCat completada correctamente.
-- Doce testers reclutados para la prueba cerrada de Google Play.
-- Pendiente de subir el AAB actualizado e iniciar formalmente la prueba cerrada.
+- Base inicial de testers conocidos preparada para la prueba cerrada de Google Play.
+- Pendiente de completar el grupo, subir el AAB actualizado e iniciar formalmente la prueba cerrada.
 
 No está publicada todavía como versión de producción.
 
 ## Funcionalidades principales
 
-- Registro de sueños y consulta del historial.
+- Cada registro se crea a partir de una lectura de IA y queda disponible en el historial.
 - Interpretación, resumen, emociones y patrones profundos mediante OpenAI.
+- Horóscopo chino con signo y elemento, carta BaZi de tres o cuatro pilares,
+  lectura general, guía diaria cacheada por signo y recordatorio local configurable.
 - Uso inicial como invitado y migración posterior a una cuenta.
-- Arquitectura local-first para mantener la experiencia disponible y rápida.
+- Arquitectura local-first con copias privadas opcionales por UID para recuperar el diario y el contexto personal.
 - Cifrado local XChaCha20-Poly1305 y almacenamiento seguro de claves.
 - Sincronización con Firebase y controles de cuota en servidor.
 - Suscripciones y verificación de compras mediante RevenueCat.
@@ -33,8 +35,10 @@ flowchart LR
     U[Usuario Android] --> A[React Native y Expo]
     A --> L[Datos locales cifrados]
     A --> F[Firebase Auth]
+    A --> D[Copias privadas en Firestore]
     A --> C[Cloud Functions]
     C --> O[OpenAI Responses API]
+    C --> Z[Motor lunisolar y BaZi]
     C --> D[Firestore]
     A --> R[RevenueCat SDK]
     R --> W[Webhook y verificación servidor]
@@ -50,6 +54,7 @@ Las claves privadas y las llamadas privilegiadas permanecen en servidor. La apli
 | Aplicación | React Native 0.81, Expo 54, React 19, JavaScript |
 | Backend | Firebase Auth, Firestore, Cloud Functions, App Check |
 | IA | OpenAI Responses API |
+| Astrología china | Motor lunisolar determinista + redacción estructurada y cacheada |
 | Privacidad local | AsyncStorage, SecureStore, XChaCha20-Poly1305 |
 | Suscripciones | RevenueCat y Google Play Billing |
 | Observabilidad | Analytics, Crashlytics y Performance con consentimiento |
@@ -66,9 +71,11 @@ Para ejecutar la aplicación con todas sus funciones se necesitan proyectos prop
 
 ## Privacidad y límites
 
-- El diario contiene información personal sensible y se protege localmente mediante cifrado autenticado.
+- El historial contiene información personal sensible, se protege localmente mediante cifrado autenticado y solo se copia a Firestore cuando el usuario activa esa opción.
 - Los secretos de OpenAI y la verificación de compras se mantienen en backend.
 - La aplicación ofrece interpretación y reflexión personal; no realiza diagnóstico clínico ni sustituye atención profesional.
+- El horóscopo chino se presenta como tradición cultural y herramienta simbólica;
+  no predice hechos ni debe dirigir decisiones importantes.
 - La telemetría opcional se activa únicamente después del consentimiento.
 
 ## Recursos visuales

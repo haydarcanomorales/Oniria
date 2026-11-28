@@ -5,11 +5,14 @@ functions/node_modules/
 # Expo/local output
 .expo/
 .expo-dist/
+.eas-artifacts/
 .firebase/
 dist/
 web-build/
 expo-env.d.ts
 store-assets/
+*.aab
+*.apk
 
 # Native build output and caches
 android/.gradle/

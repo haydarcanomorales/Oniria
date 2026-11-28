@@ -5,6 +5,7 @@ import {
 } from './userStorage';
 
 const AI_PRIVACY_CONSENT_VERSION = 'accepted_v2';
+const CHINESE_HOROSCOPE_AI_CONSENT_VERSION = 'accepted_v1';
 const MONTHLY_ANALYSIS_PRIVACY_CONSENT_VERSION = 'accepted_v2';
 
 export const hasAcceptedAiPrivacyNotice = async () => {
@@ -24,6 +25,24 @@ export const acceptAiPrivacyNotice = async () =>
 
 export const revokeAiPrivacyNotice = async () =>
   writeUserString(USER_STORAGE_KEYS.aiPrivacyConsent, '');
+
+export const hasAcceptedChineseHoroscopeAiPrivacyNotice = async () => {
+  const storedValue = await readUserString(
+    USER_STORAGE_KEYS.chineseHoroscopeAiConsent,
+    ''
+  );
+
+  return storedValue === CHINESE_HOROSCOPE_AI_CONSENT_VERSION;
+};
+
+export const acceptChineseHoroscopeAiPrivacyNotice = async () =>
+  writeUserString(
+    USER_STORAGE_KEYS.chineseHoroscopeAiConsent,
+    CHINESE_HOROSCOPE_AI_CONSENT_VERSION
+  );
+
+export const revokeChineseHoroscopeAiPrivacyNotice = async () =>
+  writeUserString(USER_STORAGE_KEYS.chineseHoroscopeAiConsent, '');
 
 export const hasAcceptedMonthlyAnalysisPrivacyNotice = async () => {
   const storedValue = await readUserString(

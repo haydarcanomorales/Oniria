@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -14,8 +15,10 @@ import AppIcon from '../components/AppIcon';
 import { GlobalContext } from '../GlobalContext';
 import {
   hasAcceptedAiPrivacyNotice,
+  hasAcceptedChineseHoroscopeAiPrivacyNotice,
   hasAcceptedMonthlyAnalysisPrivacyNotice,
   revokeAiPrivacyNotice,
+  revokeChineseHoroscopeAiPrivacyNotice,
   revokeMonthlyAnalysisPrivacyNotice,
 } from '../services/privacyRepository';
 import {
@@ -24,7 +27,9 @@ import {
   setTelemetryConsent as persistTelemetryConsent,
 } from '../services/telemetry';
 import { clearCurrentUserLocalData } from '../services/userStorage';
+import { useJournalSync } from '../sync/JournalSyncContext';
 import { radii, screenPadding, spacing, typography } from '../theme/tokens';
+import { useAppUpdates } from '../updates/AppUpdateContext';
 import {
   THEME_PREFERENCES,
   useAppTheme,
@@ -55,25 +60,45 @@ function InformationRow({ icon, title, text }) {
 
 export default function Configuracion({
   user,
-  enableNotifications,
+  dreamReminders,
+  chineseHoroscopeReminder,
   deleteAccount,
 }) {
-  const { clearRespuestas } = useContext(GlobalContext);
+  const {
+    clearRespuestas,
+    profileSyncEnabled,
+    profileSyncStatus,
+    setProfileSyncEnabled,
+  } = useContext(GlobalContext);
+  const appUpdates = useAppUpdates();
+  const {
+    journalSyncEnabled,
+    journalSyncStatus,
+    setJournalSyncEnabled,
+  } = useJournalSync();
   const { colors, preference, setThemePreference } = useAppTheme();
   const styles = useThemeStyles(createStyles);
   const [aiConsent, setAiConsent] = useState(false);
+  const [chineseHoroscopeConsent, setChineseHoroscopeConsent] = useState(false);
   const [monthlyConsent, setMonthlyConsent] = useState(false);
   const [telemetryConsent, setTelemetryConsentState] = useState(false);
   const [busyAction, setBusyAction] = useState('');
 
   const loadConsentState = async () => {
-    const [hasAiConsent, hasMonthlyConsent, hasTelemetryConsent] = await Promise.all([
+    const [
+      hasAiConsent,
+      hasChineseConsent,
+      hasMonthlyConsent,
+      hasTelemetryConsent,
+    ] = await Promise.all([
       hasAcceptedAiPrivacyNotice(),
+      hasAcceptedChineseHoroscopeAiPrivacyNotice(),
       hasAcceptedMonthlyAnalysisPrivacyNotice(),
       getTelemetryConsent(),
     ]);
 
     setAiConsent(hasAiConsent);
+    setChineseHoroscopeConsent(hasChineseConsent);
     setMonthlyConsent(hasMonthlyConsent);
     setTelemetryConsentState(hasTelemetryConsent === true);
   };
@@ -86,24 +111,26 @@ export default function Configuracion({
 
   const handleRevokeAiConsent = () => {
     Alert.alert(
-      'Revocar consentimiento de IA',
-      'Lunentra volverá a pedirte permiso antes de enviar un sueño, su contexto reciente o una lectura profunda a la IA.',
+      'Quitar el permiso para usar inteligencia artificial',
+      'Lunentra volverá a preguntarte antes de usar tus sueños, respuestas o datos natales para crear una lectura con inteligencia artificial.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Revocar',
+          text: 'Quitar permiso',
           onPress: async () => {
             try {
               setBusyAction('consent');
               await Promise.all([
                 revokeAiPrivacyNotice(),
+                revokeChineseHoroscopeAiPrivacyNotice(),
                 revokeMonthlyAnalysisPrivacyNotice(),
               ]);
               setAiConsent(false);
+              setChineseHoroscopeConsent(false);
               setMonthlyConsent(false);
             } catch (error) {
               console.error('Error revocando consentimiento:', error);
-              Alert.alert('Error', 'No se pudo cambiar esta preferencia.');
+              Alert.alert('No pudimos guardar el cambio', 'Inténtalo de nuevo.');
             } finally {
               setBusyAction('');
             }
@@ -113,21 +140,87 @@ export default function Configuracion({
     );
   };
 
-  const handleEnableNotifications = async () => {
-    if (!enableNotifications || busyAction) return;
+  const handleReminderChange = async enabled => {
+    if (!dreamReminders?.setEnabled || busyAction) return;
 
     try {
       setBusyAction('notifications');
-      const token = await enableNotifications();
-      if (token) {
+      const nextStatus = await dreamReminders.setEnabled(enabled);
+
+      if (enabled && nextStatus.enabled) {
         Alert.alert(
           'Recordatorios activados',
-          'Lunentra podrá enviarte recordatorios y reflexiones cuando corresponda.'
+          'Recibirás dos recordatorios por semana. Más adelante, Lunentra podrá ajustar la hora según cuándo suelas usar la app.'
+        );
+      } else if (enabled) {
+        Alert.alert(
+          'Las notificaciones están desactivadas',
+          'Para recibir recordatorios, permite las notificaciones de Lunentra en los ajustes de tu teléfono.',
+          [
+            { text: 'Ahora no', style: 'cancel' },
+            {
+              text: 'Abrir ajustes del teléfono',
+              onPress: () => Linking.openSettings().catch(() => null),
+            },
+          ]
         );
       }
     } catch (error) {
-      console.error('Error activando notificaciones:', error);
-      Alert.alert('No se pudieron activar', 'Revisa los permisos del dispositivo.');
+      console.error('Error cambiando los recordatorios:', error);
+      Alert.alert(
+        'No pudimos cambiar los recordatorios',
+        'Inténtalo de nuevo.'
+      );
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleChineseReminderChange = async enabled => {
+    if (!chineseHoroscopeReminder?.setEnabled || busyAction) return;
+
+    try {
+      setBusyAction('chineseNotifications');
+      const nextStatus = await chineseHoroscopeReminder.setEnabled(enabled);
+
+      if (enabled && nextStatus.enabled) {
+        Alert.alert(
+          'Recordatorio diario activado',
+          `Te avisaremos cada día a las ${nextStatus.reminderTimeLabel}.`
+        );
+      } else if (enabled) {
+        Alert.alert(
+          'Las notificaciones están desactivadas',
+          'Para recibir tu recordatorio diario, permite las notificaciones de Lunentra en los ajustes del teléfono.',
+          [
+            { text: 'Ahora no', style: 'cancel' },
+            {
+              text: 'Abrir ajustes del teléfono',
+              onPress: () => Linking.openSettings().catch(() => null),
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      console.error('Error cambiando el recordatorio chino:', error);
+      Alert.alert(
+        'No pudimos cambiar el recordatorio',
+        'Inténtalo de nuevo.'
+      );
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleChineseReminderTime = async hour => {
+    if (!chineseHoroscopeReminder?.setTime || busyAction) return;
+
+    try {
+      setBusyAction('chineseReminderTime');
+      await chineseHoroscopeReminder.setTime(hour, 0);
+    } catch (error) {
+      console.error('Error cambiando la hora del recordatorio:', error);
+      Alert.alert('No pudimos cambiar la hora', 'Inténtalo de nuevo.');
     } finally {
       setBusyAction('');
     }
@@ -142,10 +235,88 @@ export default function Configuracion({
       setTelemetryConsentState(savedConsent);
     } catch (error) {
       console.error('Error cambiando la medición opcional:', error);
-      Alert.alert('Error', 'No se pudo cambiar esta preferencia.');
+      Alert.alert('No pudimos guardar el cambio', 'Inténtalo de nuevo.');
     } finally {
       setBusyAction('');
     }
+  };
+
+  const handleProfileSyncChange = enabled => {
+    if (!user || user.isAnonymous || busyAction) return;
+
+    const applyChange = async () => {
+      try {
+        setBusyAction('profileSync');
+        await setProfileSyncEnabled(enabled);
+        Alert.alert(
+          enabled ? 'Copia activada' : 'Copia desactivada',
+          enabled
+            ? 'Tus respuestas también se guardarán en tu cuenta para que puedas recuperarlas.'
+            : 'La copia de tu cuenta se eliminó. Tus respuestas siguen guardadas en este teléfono.'
+        );
+      } catch (error) {
+        Alert.alert(
+          'No pudimos cambiar la copia',
+          'Comprueba que tienes internet e inténtalo de nuevo. No hemos cambiado nada.'
+        );
+      } finally {
+        setBusyAction('');
+      }
+    };
+
+    Alert.alert(
+      enabled ? '¿Guardar una copia de tus respuestas?' : '¿Eliminar la copia de tus respuestas?',
+      enabled
+        ? 'Las siete respuestas opcionales también se guardarán en tu cuenta. Así podrás recuperarlas si cambias de teléfono o vuelves a instalar Lunentra.'
+        : 'La copia guardada en tu cuenta se eliminará. Tus respuestas seguirán en este teléfono, pero se perderán si borras la app.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: enabled ? 'Guardar copia' : 'Eliminar copia',
+          style: enabled ? 'default' : 'destructive',
+          onPress: applyChange,
+        },
+      ]
+    );
+  };
+
+  const handleJournalSyncChange = enabled => {
+    if (!user || user.isAnonymous || busyAction) return;
+
+    const applyChange = async () => {
+      try {
+        setBusyAction('journalSync');
+        await setJournalSyncEnabled(enabled);
+        Alert.alert(
+          enabled ? 'Copia de tus sueños activada' : 'Copia de tus sueños eliminada',
+          enabled
+            ? 'Tus sueños, interpretaciones y lecturas también se guardarán en tu cuenta para que puedas recuperarlos.'
+            : 'La copia de tu cuenta se eliminó. Tus sueños siguen protegidos en este teléfono.'
+        );
+      } catch (error) {
+        Alert.alert(
+          'No pudimos cambiar la copia',
+          'Comprueba que tienes internet e inténtalo de nuevo. Tus sueños siguen protegidos en este teléfono.'
+        );
+      } finally {
+        setBusyAction('');
+      }
+    };
+
+    Alert.alert(
+      enabled ? '¿Guardar una copia de tus sueños?' : '¿Eliminar la copia de tus sueños?',
+      enabled
+        ? 'Tus sueños, interpretaciones, emociones y lecturas también se guardarán en tu cuenta. Tus respuestas personales tienen una copia aparte que puedes activar por separado.'
+        : 'La copia guardada en tu cuenta se eliminará. Tus sueños seguirán en este teléfono, pero se perderán si borras la app.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: enabled ? 'Guardar copia' : 'Eliminar copia',
+          style: enabled ? 'default' : 'destructive',
+          onPress: applyChange,
+        },
+      ]
+    );
   };
 
   const openExternalUrl = async (url, label) => {
@@ -168,30 +339,95 @@ export default function Configuracion({
   const handleOpenAccountDeletion = () =>
     openExternalUrl(ACCOUNT_DELETION_URL, 'la página de eliminación de cuenta');
 
+  const handleCheckForUpdates = async () => {
+    if (busyAction) return;
+
+    try {
+      setBusyAction('updates');
+      const result = await appUpdates.checkForUpdates({ manual: true });
+
+      if (result.kind === 'play' || result.kind === 'ota') {
+        appUpdates.showPrompt();
+        return;
+      }
+
+      if (result.kind === 'none') {
+        Alert.alert(
+          'Lunentra está actualizada',
+          'Ya tienes la versión más reciente.'
+        );
+        return;
+      }
+
+      if (result.kind !== 'busy') {
+        Alert.alert(
+          'No pudimos buscar actualizaciones',
+          'Puedes abrir Lunentra en Google Play y comprobarlo allí.',
+          [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Abrir Google Play',
+              onPress: () => appUpdates.openPlayStore(),
+            },
+          ]
+        );
+      }
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleOpenPlayStore = async () => {
+    const opened = await appUpdates.openPlayStore();
+    if (!opened) {
+      Alert.alert(
+        'Google Play no está disponible',
+        'No pudimos abrir la página de Lunentra en este teléfono.'
+      );
+    }
+  };
+
   const handleClearLocalData = () => {
+    const hasRemoteCopies = profileSyncEnabled || journalSyncEnabled;
+
     Alert.alert(
-      'Borrar datos locales',
-      'Se eliminarán de este dispositivo tus sueños, perfil, emociones, análisis y preferencias de privacidad.',
+      '¿Borrar todos tus datos?',
+      hasRemoteCopies
+        ? 'Se borrarán de este teléfono tus sueños, respuestas personales, emociones, análisis, perfil natal y ajustes. También se eliminarán las copias guardadas en tu cuenta. No podrás recuperarlos.'
+        : 'Se borrarán de este teléfono tus sueños, respuestas personales, emociones, análisis, perfil natal y ajustes. No podrás recuperarlos.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
-          text: 'Borrar',
+          text: 'Borrar todo',
           style: 'destructive',
           onPress: async () => {
             try {
               setBusyAction('deleteLocal');
+              if (profileSyncEnabled && user && !user.isAnonymous) {
+                await setProfileSyncEnabled(false);
+              }
+              if (journalSyncEnabled && user && !user.isAnonymous) {
+                await setJournalSyncEnabled(false);
+              }
+              if (dreamReminders?.enabled) {
+                await dreamReminders.setEnabled(false);
+              }
+              if (chineseHoroscopeReminder?.enabled) {
+                await chineseHoroscopeReminder.setEnabled(false);
+              }
               await Promise.all([
                 clearCurrentUserLocalData(),
                 resetTelemetryConsent(),
               ]);
               clearRespuestas();
               setAiConsent(false);
+              setChineseHoroscopeConsent(false);
               setMonthlyConsent(false);
               setTelemetryConsentState(false);
-              Alert.alert('Datos borrados', 'El contenido local de Lunentra fue eliminado.');
+              Alert.alert('Todo se ha borrado', 'Tus datos se han eliminado.');
             } catch (error) {
               console.error('Error borrando datos locales:', error);
-              Alert.alert('Error', 'No se pudieron borrar los datos locales.');
+              Alert.alert('No pudimos borrar todos los datos', 'Inténtalo de nuevo.');
             } finally {
               setBusyAction('');
             }
@@ -205,8 +441,8 @@ export default function Configuracion({
     if (!deleteAccount || !user || user.isAnonymous) return;
 
     Alert.alert(
-      'Eliminar cuenta de Lunentra',
-      'Se eliminarán tu cuenta, los datos asociados en Firebase y tu perfil de RevenueCat. Esta acción no cancela una suscripción activa de Google Play.',
+      '¿Eliminar tu cuenta de Lunentra?',
+      'Se borrarán tu cuenta, la información guardada en ella y los datos de este teléfono. Si tienes una suscripción de Google Play, tendrás que cancelarla por separado.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -214,8 +450,8 @@ export default function Configuracion({
           style: 'destructive',
           onPress: () => {
             Alert.alert(
-              'Confirmación final',
-              'La eliminación es permanente. Si tienes Premium, cancela también la suscripción desde Google Play para evitar futuras renovaciones.',
+              '¿Eliminarla definitivamente?',
+              'No podrás recuperar la cuenta ni sus datos. Si tienes Premium, cancela también la suscripción en Google Play para evitar futuros cobros.',
               [
                 { text: 'Volver', style: 'cancel' },
                 {
@@ -227,6 +463,7 @@ export default function Configuracion({
                       await deleteAccount();
                       clearRespuestas();
                       setAiConsent(false);
+                      setChineseHoroscopeConsent(false);
                       setMonthlyConsent(false);
                       Alert.alert(
                         'Cuenta eliminada',
@@ -237,10 +474,10 @@ export default function Configuracion({
                         error?.details?.reason === 'recent-login-required' ||
                         error?.message?.includes('Vuelve a iniciar sesion');
                       Alert.alert(
-                        needsRecentLogin ? 'Vuelve a iniciar sesión' : 'Error',
+                        needsRecentLogin ? 'Vuelve a iniciar sesión' : 'No pudimos eliminar la cuenta',
                         needsRecentLogin
-                          ? 'Por seguridad, cierra sesión, vuelve a entrar y repite la eliminación en los próximos 15 minutos.'
-                          : 'No se pudo eliminar la cuenta completa. No se ha cerrado la sesión para que puedas volver a intentarlo.'
+                          ? 'Para proteger tu cuenta, cierra sesión, vuelve a entrar e intenta eliminarla otra vez durante los próximos 15 minutos.'
+                          : 'Tu sesión sigue abierta para que puedas intentarlo de nuevo.'
                       );
                     } finally {
                       setBusyAction('');
@@ -255,7 +492,51 @@ export default function Configuracion({
     );
   };
 
-  const hasAnyAiConsent = aiConsent || monthlyConsent;
+  const hasAnyAiConsent = aiConsent || chineseHoroscopeConsent || monthlyConsent;
+  const canSyncProfile = Boolean(user && !user.isAnonymous);
+  const canSyncJournal = canSyncProfile;
+  const reminderMeta = dreamReminders?.loading
+    ? 'Comprobando...'
+    : dreamReminders?.enabled
+      ? `2 por semana · a las ${dreamReminders.reminderTimeLabel}`
+      : 'Desactivados';
+  const chineseReminderMeta = chineseHoroscopeReminder?.loading
+    ? 'Comprobando...'
+    : chineseHoroscopeReminder?.enabled
+      ? `Cada día · ${chineseHoroscopeReminder.reminderTimeLabel}`
+      : 'Desactivado';
+  const journalSyncMeta = !canSyncJournal
+    ? 'Necesitas crear una cuenta'
+    : journalSyncStatus === 'loading'
+      ? 'Comprobando...'
+      : journalSyncStatus === 'saving'
+        ? 'Guardando copia...'
+        : journalSyncStatus === 'error'
+          ? 'No hemos podido actualizar la copia'
+          : journalSyncEnabled
+            ? 'Copia en tu cuenta activada'
+            : 'Guardado solo en este teléfono';
+  const profileSyncMeta = !canSyncProfile
+    ? 'Necesitas crear una cuenta'
+    : profileSyncStatus === 'loading'
+      ? 'Comprobando...'
+      : profileSyncStatus === 'saving'
+        ? 'Guardando copia...'
+        : profileSyncStatus === 'error'
+          ? 'No hemos podido actualizar la copia'
+          : profileSyncEnabled
+            ? 'Copia en tu cuenta activada'
+            : 'Guardadas solo en este teléfono';
+  const installedVersionLabel = appUpdates.installedVersion || 'no disponible';
+  const appUpdateMeta = appUpdates.status === 'available'
+    ? 'Nueva versión disponible'
+    : appUpdates.status === 'downloading'
+      ? `Descargando… ${Math.round(appUpdates.progress * 100)} %`
+      : appUpdates.status === 'downloaded'
+        ? 'Actualización lista para reiniciar'
+        : appUpdates.status === 'installing'
+          ? 'Instalando actualización…'
+          : `Versión instalada: ${installedVersionLabel}`;
 
   return (
     <ScrollView
@@ -264,18 +545,18 @@ export default function Configuracion({
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.appearanceCard}>
-        <Text style={styles.appearanceEyebrow}>CONFIGURACIÓN</Text>
-        <Text style={styles.appearanceTitle}>Apariencia</Text>
+        <Text style={styles.appearanceEyebrow}>AJUSTES</Text>
+        <Text style={styles.appearanceTitle}>Cómo se ve la app</Text>
         <Text style={styles.appearanceText}>
-          Elige una pantalla cómoda para cada momento. El modo Sistema se adapta
-          automáticamente a tu dispositivo.
+          Elige el aspecto que te resulte más cómodo. “Como el teléfono”
+          cambiará automáticamente entre claro y oscuro.
         </Text>
         <View
           accessibilityRole="radiogroup"
           style={styles.appearanceOptions}
         >
           {[
-            [THEME_PREFERENCES.system, 'Sistema'],
+            [THEME_PREFERENCES.system, 'Como el teléfono'],
             [THEME_PREFERENCES.light, 'Claro'],
             [THEME_PREFERENCES.dark, 'Oscuro'],
           ].map(([value, label]) => {
@@ -305,40 +586,135 @@ export default function Configuracion({
         </View>
       </View>
 
+      <View style={styles.section}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Actualizaciones</Text>
+            <Text style={styles.sectionMeta}>{appUpdateMeta}</Text>
+          </View>
+          <AppIcon name="refresh" size={21} color={colors.primary} />
+        </View>
+        <Text style={styles.sectionDescription}>
+          Lunentra busca mejoras automáticamente. También puedes comprobar ahora
+          si hay alguna disponible.
+        </Text>
+        <TouchableOpacity
+          style={styles.primaryButton}
+          onPress={handleCheckForUpdates}
+          disabled={busyAction === 'updates'}
+        >
+          {busyAction === 'updates' ? (
+            <ActivityIndicator color={colors.white} size="small" />
+          ) : (
+            <Text style={styles.primaryButtonText}>Buscar actualizaciones</Text>
+          )}
+        </TouchableOpacity>
+        {Platform.OS === 'android' ? (
+          <TouchableOpacity style={styles.linkButton} onPress={handleOpenPlayStore}>
+            <Text style={styles.linkButtonText}>Abrir Lunentra en Google Play</Text>
+            <AppIcon name="arrowRight" size={17} color={colors.primary} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
       <View style={styles.heroCard}>
-        <Text style={styles.eyebrow}>TU INTIMIDAD IMPORTA</Text>
-        <Text style={styles.heroTitle}>Tus sueños siguen bajo tu control.</Text>
+        <Text style={styles.eyebrow}>TU PRIVACIDAD IMPORTA</Text>
+        <Text style={styles.heroTitle}>Tú decides sobre tu información.</Text>
         <Text style={styles.heroText}>
-          Aquí puedes entender qué se guarda, qué se envía y cambiar tus
-          decisiones cuando quieras.
+          Aquí puedes ver dónde se guarda, cuándo se comparte y cambiar tus
+          opciones cuando quieras.
         </Text>
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Cómo se usan tus datos</Text>
+        <Text style={styles.sectionTitle}>Cómo cuidamos tu información</Text>
         <InformationRow
           icon="lock"
-          title="Guardado local cifrado"
-          text="Tu historial, contexto y patrones se almacenan protegidos en este dispositivo."
+          title="Protegida en tu teléfono"
+          text="Tus sueños y respuestas se guardan protegidos en este teléfono. Si tienes una cuenta, puedes guardar una copia para recuperarlos al cambiar de teléfono."
         />
         <InformationRow
           icon="send"
-          title="Envío solo cuando lo solicitas"
-          text="Para generar una lectura se envían el sueño, el contexto que elegiste y, si existe, el sueño anterior reciente."
+          title="Solo se comparte para crear una lectura"
+          text="Cuando pides una lectura, se usa el sueño y la información personal que decidiste añadir. A veces también se usa tu sueño anterior para dar continuidad."
         />
         <InformationRow
           icon="profile"
-          title="Tú eliges el contexto"
-          text="Las preguntas personales son opcionales y puedes modificarlas o eliminarlas."
+          title="Tú eliges qué contar"
+          text="Responder a las preguntas personales es opcional. Puedes cambiar o borrar tus respuestas cuando quieras."
         />
       </View>
 
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
-          <View>
-            <Text style={styles.sectionTitle}>Consentimiento de IA</Text>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Copia de mis sueños</Text>
+            <Text style={styles.sectionMeta}>{journalSyncMeta}</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Guardar una copia de mis sueños en mi cuenta"
+            disabled={
+              !canSyncJournal ||
+              busyAction === 'journalSync' ||
+              journalSyncStatus === 'loading'
+            }
+            onValueChange={handleJournalSyncChange}
+            thumbColor={journalSyncEnabled ? colors.white : colors.muted}
+            trackColor={{ false: colors.line, true: colors.primary }}
+            value={journalSyncEnabled}
+          />
+        </View>
+        <Text style={styles.sectionDescription}>
+          {canSyncJournal
+            ? 'Al activarla, tus sueños, interpretaciones, emociones y lecturas también se guardan en tu cuenta. Así podrás recuperarlos si cambias de teléfono o vuelves a instalar Lunentra.'
+            : 'Como estás usando Lunentra sin cuenta, tus sueños solo se guardan en este teléfono. Si borras la app, no podrás recuperarlos.'}
+        </Text>
+        {journalSyncStatus === 'error' ? (
+          <Text style={styles.syncErrorText}>
+            Tus sueños siguen a salvo en este teléfono. Abre Lunentra cuando tengas
+            internet antes de borrar la app o cambiar de teléfono.
+          </Text>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Copia de mis respuestas</Text>
+            <Text style={styles.sectionMeta}>{profileSyncMeta}</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Guardar una copia de mis respuestas en mi cuenta"
+            disabled={
+              !canSyncProfile ||
+              busyAction === 'profileSync' ||
+              profileSyncStatus === 'loading'
+            }
+            onValueChange={handleProfileSyncChange}
+            thumbColor={profileSyncEnabled ? colors.white : colors.muted}
+            trackColor={{ false: colors.line, true: colors.primary }}
+            value={profileSyncEnabled}
+          />
+        </View>
+        <Text style={styles.sectionDescription}>
+          {canSyncProfile
+            ? 'Al activarla, tus siete respuestas personales también se guardan en tu cuenta. Así podrás recuperarlas si cambias de teléfono o vuelves a instalar Lunentra.'
+            : 'Como estás usando Lunentra sin cuenta, tus respuestas solo se guardan en este teléfono. Si borras la app, no podrás recuperarlas.'}
+        </Text>
+        {profileSyncStatus === 'error' ? (
+          <Text style={styles.syncErrorText}>
+            Tus respuestas siguen a salvo en este teléfono. Abre Lunentra cuando
+            tengas internet antes de borrar la app o cambiar de teléfono.
+          </Text>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Permiso para usar inteligencia artificial</Text>
             <Text style={styles.sectionMeta}>
-              {hasAnyAiConsent ? 'Aceptado' : 'Se pedirá antes de usar la IA'}
+              {hasAnyAiConsent ? 'Permiso dado' : 'Te lo pediremos cuando haga falta'}
             </Text>
           </View>
           <View
@@ -353,7 +729,7 @@ export default function Configuracion({
                 hasAnyAiConsent && styles.statusBadgeTextActive,
               ]}
             >
-              {hasAnyAiConsent ? 'ACTIVO' : 'INACTIVO'}
+              {hasAnyAiConsent ? 'PERMITIDO' : 'SIN PERMISO'}
             </Text>
           </View>
         </View>
@@ -366,7 +742,7 @@ export default function Configuracion({
             {busyAction === 'consent' ? (
               <ActivityIndicator color={colors.primary} size="small" />
             ) : (
-              <Text style={styles.outlineButtonText}>Revocar consentimiento</Text>
+              <Text style={styles.outlineButtonText}>Quitar permiso</Text>
             )}
           </TouchableOpacity>
         ) : null}
@@ -375,13 +751,13 @@ export default function Configuracion({
       <View style={styles.section}>
         <View style={styles.sectionHeaderRow}>
           <View style={styles.sectionHeaderCopy}>
-            <Text style={styles.sectionTitle}>Uso y diagnósticos</Text>
+            <Text style={styles.sectionTitle}>Ayudar a mejorar la app</Text>
             <Text style={styles.sectionMeta}>
-              {telemetryConsent ? 'Medición anónima activada' : 'Medición desactivada'}
+              {telemetryConsent ? 'Activado' : 'Desactivado'}
             </Text>
           </View>
           <Switch
-            accessibilityLabel="Permitir uso anónimo y diagnósticos"
+            accessibilityLabel="Compartir datos anónimos para ayudar a mejorar Lunentra"
             disabled={busyAction === 'telemetry'}
             onValueChange={handleTelemetryChange}
             thumbColor={telemetryConsent ? colors.white : colors.muted}
@@ -390,57 +766,119 @@ export default function Configuracion({
           />
         </View>
         <Text style={styles.sectionDescription}>
-          Ayuda a medir pantallas, funciones utilizadas, conversiones, fallos y
-          rendimiento. No incluye sueños, respuestas personales ni contenido de IA.
-          La medición publicitaria permanece desactivada.
+          Si lo activas, Lunentra recibe datos anónimos sobre qué partes de la app
+          se usan y si ocurre algún problema. Nunca incluye tus sueños, respuestas
+          personales ni lecturas. Tampoco se usa para mostrarte anuncios.
         </Text>
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Recordatorios</Text>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Recordatorios de sueños</Text>
+            <Text style={styles.sectionMeta}>{reminderMeta}</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Recibir dos recordatorios de sueños por semana"
+            disabled={
+              busyAction === 'notifications' || dreamReminders?.loading
+            }
+            onValueChange={handleReminderChange}
+            thumbColor={dreamReminders?.enabled ? colors.white : colors.muted}
+            trackColor={{ false: colors.line, true: colors.primary }}
+            value={Boolean(dreamReminders?.enabled)}
+          />
+        </View>
         <Text style={styles.sectionDescription}>
-          Actívalos cuando tú decidas. Lunentra ya no solicita este permiso al abrir
-          la aplicación por primera vez.
+          Recibirás dos recordatorios en días diferentes cada semana. Después de
+          10 interpretaciones, Lunentra podrá ajustar la hora según cuándo suelas
+          usar la app. Todo se calcula en este teléfono y no se lee el contenido
+          de tus sueños.
         </Text>
-        <TouchableOpacity
-          style={styles.primaryButton}
-          onPress={handleEnableNotifications}
-          disabled={busyAction === 'notifications'}
-        >
-          {busyAction === 'notifications' ? (
-            <ActivityIndicator color={colors.white} size="small" />
-          ) : (
-            <Text style={styles.primaryButtonText}>Activar recordatorios</Text>
-          )}
-        </TouchableOpacity>
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Información y límites</Text>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Horóscopo chino diario</Text>
+            <Text style={styles.sectionMeta}>{chineseReminderMeta}</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Recibir un recordatorio diario del horóscopo chino"
+            disabled={
+              busyAction === 'chineseNotifications' ||
+              chineseHoroscopeReminder?.loading
+            }
+            onValueChange={handleChineseReminderChange}
+            thumbColor={
+              chineseHoroscopeReminder?.enabled ? colors.white : colors.muted
+            }
+            trackColor={{ false: colors.line, true: colors.primary }}
+            value={Boolean(chineseHoroscopeReminder?.enabled)}
+          />
+        </View>
         <Text style={styles.sectionDescription}>
-          Lunentra es una herramienta de reflexión. No es un dispositivo médico y
-          no diagnostica, trata, cura ni previene ninguna condición. Si necesitas
-          consejo, diagnóstico o tratamiento, consulta a un profesional sanitario.
+          Recibe un aviso local para consultar el tono simbólico del día. La
+          notificación no contiene datos natales ni una predicción personal.
+        </Text>
+        <View style={styles.reminderTimeOptions}>
+          {[8, 13, 20].map(hour => {
+            const selected = chineseHoroscopeReminder?.hour === hour;
+            return (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                disabled={
+                  busyAction === 'chineseReminderTime' ||
+                  chineseHoroscopeReminder?.loading
+                }
+                key={hour}
+                onPress={() => handleChineseReminderTime(hour)}
+                style={[
+                  styles.reminderTimeOption,
+                  selected && styles.reminderTimeOptionSelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.reminderTimeOptionText,
+                    selected && styles.reminderTimeOptionTextSelected,
+                  ]}
+                >
+                  {String(hour).padStart(2, '0')}:00
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Importante</Text>
+        <Text style={styles.sectionDescription}>
+          Lunentra ayuda a reflexionar sobre tus sueños y ciclos simbólicos. Sus
+          lecturas no son hechos ni predicciones y no deben decidir por ti. Tampoco
+          sustituye ayuda médica o psicológica ni puede diagnosticar o tratar
+          problemas de salud. Si necesitas ayuda, habla con un profesional.
         </Text>
         {PRIVACY_POLICY_URL ? (
           <TouchableOpacity
             style={styles.linkButton}
             onPress={handleOpenPrivacyPolicy}
           >
-            <Text style={styles.linkButtonText}>Leer política de privacidad</Text>
+            <Text style={styles.linkButtonText}>Cómo cuidamos tu privacidad</Text>
             <AppIcon name="arrowRight" size={17} color={colors.primary} />
           </TouchableOpacity>
         ) : (
           <View style={styles.pendingPolicyBox}>
             <Text style={styles.pendingPolicyText}>
-              Falta configurar la URL pública de la política de privacidad antes
-              de publicar la app.
+              La información sobre privacidad no está disponible en este momento.
             </Text>
           </View>
         )}
         {!!TERMS_URL && (
           <TouchableOpacity style={styles.linkButton} onPress={handleOpenTerms}>
-            <Text style={styles.linkButtonText}>Leer términos de uso</Text>
+            <Text style={styles.linkButtonText}>Leer las condiciones de uso</Text>
             <AppIcon name="arrowRight" size={17} color={colors.primary} />
           </TouchableOpacity>
         )}
@@ -449,7 +887,7 @@ export default function Configuracion({
             style={styles.linkButton}
             onPress={handleOpenAccountDeletion}
           >
-            <Text style={styles.linkButtonText}>Eliminación de cuenta en la web</Text>
+            <Text style={styles.linkButtonText}>Pedir la eliminación de mi cuenta en la web</Text>
             <AppIcon name="arrowRight" size={17} color={colors.primary} />
           </TouchableOpacity>
         )}
@@ -459,8 +897,9 @@ export default function Configuracion({
         <View style={[styles.section, styles.dangerSection]}>
           <Text style={styles.dangerTitle}>Eliminar mi cuenta</Text>
           <Text style={styles.sectionDescription}>
-            Elimina la cuenta, sus datos remotos y el contenido local de este
-            dispositivo. Una suscripción de Google Play debe cancelarse por separado.
+            Borra tu cuenta, la información guardada en ella y los datos de este
+            teléfono. Si pagas Premium con Google Play, tendrás que cancelar la
+            suscripción por separado.
           </Text>
           <TouchableOpacity
             style={styles.dangerButton}
@@ -477,10 +916,13 @@ export default function Configuracion({
       )}
 
       <View style={[styles.section, styles.dangerSection]}>
-        <Text style={styles.dangerTitle}>Borrar el contenido de este dispositivo</Text>
+        <Text style={styles.dangerTitle}>
+          Borrar todos mis datos
+        </Text>
         <Text style={styles.sectionDescription}>
-          Esta acción elimina el historial, contexto, emociones, análisis y
-          preferencias locales. No se puede deshacer.
+          Borra de este teléfono tus sueños, respuestas personales, emociones,
+          análisis, perfil natal y ajustes. Si tienes copias guardadas en tu
+          cuenta, también se borrarán. No podrás recuperarlos.
         </Text>
         <TouchableOpacity
           style={styles.dangerButton}
@@ -490,7 +932,7 @@ export default function Configuracion({
           {busyAction === 'deleteLocal' ? (
             <ActivityIndicator color={colors.white} size="small" />
           ) : (
-            <Text style={styles.dangerButtonText}>Borrar datos locales</Text>
+            <Text style={styles.dangerButtonText}>Borrar todos mis datos</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -635,6 +1077,40 @@ const createStyles = colors => StyleSheet.create({
     color: colors.muted,
     fontSize: 12,
     marginTop: 4,
+  },
+  reminderTimeOptions: {
+    flexDirection: 'row',
+    marginTop: spacing.md,
+  },
+  reminderTimeOption: {
+    alignItems: 'center',
+    backgroundColor: colors.surfaceSoft,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    marginRight: spacing.sm,
+    minWidth: 68,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  reminderTimeOptionSelected: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+  },
+  reminderTimeOptionText: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  reminderTimeOptionTextSelected: {
+    color: colors.primary,
+    fontWeight: '800',
+  },
+  syncErrorText: {
+    color: colors.warning,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: spacing.sm,
   },
   statusBadge: {
     backgroundColor: colors.surfaceSoft,

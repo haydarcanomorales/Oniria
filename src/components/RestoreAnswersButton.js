@@ -11,18 +11,22 @@ export default function RestoreAnswersButton() {
 
   const handlePress = () => {
     Alert.alert(
-      'Borrar respuestas del contexto',
-      '¿Quieres borrar todas las respuestas de tu contexto?',
+      '¿Borrar todas tus respuestas?',
+      'No podrás recuperarlas después.',
       [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Aceptar', onPress: () => clearRespuestas() }
+        {
+          text: 'Borrar todas',
+          style: 'destructive',
+          onPress: () => clearRespuestas(),
+        },
       ]
     );
   };
 
   return (
     <TouchableOpacity
-      accessibilityLabel="Borrar respuestas del contexto"
+      accessibilityLabel="Borrar todas mis respuestas personales"
       accessibilityRole="button"
       onPress={handlePress}
       style={{ marginRight: 10, padding: 8 }}

@@ -57,7 +57,7 @@ export default function OnboardingScreen({ onFinish }) {
       style={styles.background}
       imageStyle={styles.backgroundImage}
     >
-      <StatusBar style="light" backgroundColor="#07111F" />
+      <StatusBar style="light" backgroundColor="#0B1320" />
       <LinearGradient
         colors={[
           'rgba(3, 9, 20, 0.24)',
@@ -115,7 +115,7 @@ export default function OnboardingScreen({ onFinish }) {
 
 const styles = StyleSheet.create({
   background: {
-    backgroundColor: '#07111F',
+    backgroundColor: '#0B1320',
     flex: 1,
   },
   safeArea: {

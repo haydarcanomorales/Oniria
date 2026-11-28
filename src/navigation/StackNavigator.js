@@ -14,12 +14,17 @@ import MainScreen from '../screens/MainScreen';
 import DiagramaEmocional from '../screens/DiagramaEmocional';
 import Configuracion from '../screens/Configuracion';
 import PlanPremium from '../screens/PlanPremium';
+import ChineseHoroscope from '../screens/ChineseHoroscope';
+import ChineseHoroscopeSetup from '../screens/ChineseHoroscopeSetup';
+import ChineseNatalReading from '../screens/ChineseNatalReading';
 import RestoreAnswersButton from '../components/RestoreAnswersButton';
 import AppIcon from '../components/AppIcon';
 import BottomNavigation from '../components/BottomNavigation';
 import { navigationRef } from '../utils/navigationRef';
 import { trackScreen } from '../services/telemetry';
 import { useAppTheme } from '../theme/ThemeContext';
+import { flushDreamReminderNavigation } from '../services/dreamReminderNavigation';
+import { flushChineseHoroscopeReminderNavigation } from '../services/chineseHoroscopeReminderNavigation';
 
 const Stack = createStackNavigator();
 const ROOT_TAB_ROUTES = new Set([
@@ -39,7 +44,8 @@ export default function StackNavigator({
   signOut,
   showInfo,
   showInfoInterpretation,
-  enableNotifications,
+  dreamReminders,
+  chineseHoroscopeReminder,
   deleteAccount,
 }) {
   const [currentRoute, setCurrentRoute] = useState('Home');
@@ -71,6 +77,12 @@ export default function StackNavigator({
     }
   };
 
+  const handleNavigationReady = () => {
+    updateCurrentRoute();
+    flushDreamReminderNavigation(user?.uid);
+    flushChineseHoroscopeReminderNavigation(user?.uid);
+  };
+
   const handleRootNavigation = routeName => {
     if (!navigationRef.isReady()) return;
     navigationRef.navigate(routeName);
@@ -81,7 +93,7 @@ export default function StackNavigator({
       <NavigationContainer
         ref={navigationRef}
         theme={navigationTheme}
-        onReady={updateCurrentRoute}
+        onReady={handleNavigationReady}
         onStateChange={updateCurrentRoute}
       >
         <Stack.Navigator
@@ -216,6 +228,21 @@ export default function StackNavigator({
           options={{ title: 'Mis patrones' }}
         />
         <Stack.Screen
+          name="HoroscopoChino"
+          component={ChineseHoroscope}
+          options={{ title: 'Horóscopo chino' }}
+        />
+        <Stack.Screen
+          name="ConfigurarHoroscopoChino"
+          component={ChineseHoroscopeSetup}
+          options={{ title: 'Tu perfil chino' }}
+        />
+        <Stack.Screen
+          name="LecturaHoroscopoChino"
+          component={ChineseNatalReading}
+          options={{ title: 'Tu carta china' }}
+        />
+        <Stack.Screen
           name="DetalleSueno"
           component={DreamDetail}
           options={{ title: 'Tu sueño' }}
@@ -245,17 +272,18 @@ export default function StackNavigator({
         <Stack.Screen
           name="PlanPremium"
           component={PlanPremium}
-          options={{ title: 'Plan y Premium' }}
+          options={{ title: 'Planes y Premium' }}
         />
         <Stack.Screen
           name="Configuracion"
-          options={{ title: 'Configuración' }}
+          options={{ title: 'Ajustes' }}
         >
           {props => (
             <Configuracion
               {...props}
               user={user}
-              enableNotifications={enableNotifications}
+              dreamReminders={dreamReminders}
+              chineseHoroscopeReminder={chineseHoroscopeReminder}
               deleteAccount={deleteAccount}
             />
           )}

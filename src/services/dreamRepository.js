@@ -9,6 +9,12 @@ import {
   readUserArray,
   writeUserJson,
 } from './userStorage';
+import {
+  clearDreamTombstone,
+  createDreamTombstones,
+  syncDreamDeletionsIfEnabled,
+  syncDreamRecordIfEnabled,
+} from './journalSyncRepository';
 
 const DREAM_RECORDS_CHANGED_EVENT = 'dreamRecordsChanged';
 
@@ -26,8 +32,20 @@ export const loadSavedDreams = async () => {
 
 export const saveDreamRecord = async (dream) => {
   const dreams = await readUserArray(USER_STORAGE_KEYS.dreams);
-  const result = await writeUserJson(USER_STORAGE_KEYS.dreams, [...dreams, dream]);
-  notifyDreamRecordsChanged({ type: 'saved', dreamIds: [getDreamId(dream)] });
+  const savedDream = {
+    ...dream,
+    updatedAt: dream?.updatedAt || Date.now(),
+  };
+  const result = await writeUserJson(
+    USER_STORAGE_KEYS.dreams,
+    [...dreams, savedDream]
+  );
+  await clearDreamTombstone(getDreamId(savedDream));
+  notifyDreamRecordsChanged({
+    type: 'saved',
+    dreamIds: [getDreamId(savedDream)],
+  });
+  syncDreamRecordIfEnabled(savedDream).catch(() => null);
   return result;
 };
 
@@ -41,7 +59,11 @@ export const updateDreamRecordById = async (dreamId, updateDream) => {
     const changes =
       typeof updateDream === 'function' ? updateDream(dream) : updateDream;
 
-    updatedDream = { ...dream, ...changes };
+    updatedDream = {
+      ...dream,
+      ...changes,
+      updatedAt: changes?.updatedAt || Date.now(),
+    };
     return updatedDream;
   });
 
@@ -49,6 +71,7 @@ export const updateDreamRecordById = async (dreamId, updateDream) => {
 
   await writeUserJson(USER_STORAGE_KEYS.dreams, nextDreams);
   notifyDreamRecordsChanged({ type: 'updated', dreamIds: [dreamId] });
+  syncDreamRecordIfEnabled(updatedDream).catch(() => null);
   return updatedDream;
 };
 
@@ -65,7 +88,9 @@ export const deleteSavedDreamsByIds = async (dreamIds) => {
     writeUserJson(USER_STORAGE_KEYS.dreams, nextDreams),
     writeUserJson(USER_STORAGE_KEYS.emotions, nextEmotionRecords),
   ]);
+  const tombstones = await createDreamTombstones([...selectedIds]);
   notifyDreamRecordsChanged({ type: 'deleted', dreamIds: [...selectedIds] });
+  syncDreamDeletionsIfEnabled(tombstones).catch(() => null);
   return sortDreamsByNewest(nextDreams);
 };
 

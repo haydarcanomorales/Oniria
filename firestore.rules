@@ -10,8 +10,308 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function hasValidProfileResponses(responses) {
+      return responses is map &&
+        responses.keys().hasAll([
+          'pregunta1',
+          'pregunta2',
+          'pregunta3',
+          'pregunta4',
+          'pregunta5',
+          'pregunta6',
+          'pregunta7'
+        ]) &&
+        responses.keys().hasOnly([
+          'pregunta1',
+          'pregunta2',
+          'pregunta3',
+          'pregunta4',
+          'pregunta5',
+          'pregunta6',
+          'pregunta7'
+        ]) &&
+        responses.pregunta1 is string && responses.pregunta1.size() <= 12000 &&
+        responses.pregunta2 is string && responses.pregunta2.size() <= 12000 &&
+        responses.pregunta3 is string && responses.pregunta3.size() <= 12000 &&
+        responses.pregunta4 is string && responses.pregunta4.size() <= 12000 &&
+        responses.pregunta5 is string && responses.pregunta5.size() <= 12000 &&
+        responses.pregunta6 is string && responses.pregunta6.size() <= 12000 &&
+        responses.pregunta7 is string && responses.pregunta7.size() <= 12000;
+    }
+
+    function hasValidProfileBackup() {
+      return request.resource.data.keys().hasAll([
+          'clientUpdatedAt',
+          'responses',
+          'schemaVersion',
+          'syncEnabled',
+          'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'clientUpdatedAt',
+          'responses',
+          'schemaVersion',
+          'syncEnabled',
+          'updatedAt'
+        ]) &&
+        request.resource.data.clientUpdatedAt is int &&
+        request.resource.data.clientUpdatedAt > 0 &&
+        request.resource.data.schemaVersion == 1 &&
+        request.resource.data.syncEnabled == true &&
+        request.resource.data.updatedAt == request.time &&
+        hasValidProfileResponses(request.resource.data.responses);
+    }
+
+    function hasValidDisabledProfileBackup() {
+      return request.resource.data.keys().hasAll([
+          'clientUpdatedAt',
+          'schemaVersion',
+          'syncEnabled',
+          'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'clientUpdatedAt',
+          'schemaVersion',
+          'syncEnabled',
+          'updatedAt'
+        ]) &&
+        request.resource.data.clientUpdatedAt is int &&
+        request.resource.data.clientUpdatedAt > 0 &&
+        request.resource.data.schemaVersion == 1 &&
+        request.resource.data.syncEnabled == false &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    function hasValidJournalSyncSetting() {
+      return request.resource.data.keys().hasAll([
+          'clientUpdatedAt',
+          'schemaVersion',
+          'syncEnabled',
+          'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'clientUpdatedAt',
+          'schemaVersion',
+          'syncEnabled',
+          'updatedAt'
+        ]) &&
+        request.resource.data.clientUpdatedAt is int &&
+        request.resource.data.clientUpdatedAt > 0 &&
+        request.resource.data.schemaVersion == 1 &&
+        request.resource.data.syncEnabled is bool &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    function hasJournalSyncEnabled(userId) {
+      return exists(
+          /databases/$(database)/documents/users/$(userId)/private/journalSync
+        ) &&
+        get(
+          /databases/$(database)/documents/users/$(userId)/private/journalSync
+        ).data.syncEnabled == true;
+    }
+
+    function hasValidDreamTombstone() {
+      return request.resource.data.keys().hasAll([
+          'clientUpdatedAt',
+          'cloudSchemaVersion',
+          'deleted',
+          'idHash',
+          'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'clientUpdatedAt',
+          'cloudSchemaVersion',
+          'deleted',
+          'idHash',
+          'updatedAt'
+        ]) &&
+        request.resource.data.clientUpdatedAt is int &&
+        request.resource.data.clientUpdatedAt > 0 &&
+        request.resource.data.cloudSchemaVersion == 1 &&
+        request.resource.data.deleted == true &&
+        request.resource.data.idHash is string &&
+        request.resource.data.idHash.size() == 38 &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    function hasValidDreamRecord() {
+      return request.resource.data.keys().hasAll([
+          'clientUpdatedAt',
+          'cloudSchemaVersion',
+          'createdAt',
+          'dateKey',
+          'deleted',
+          'description',
+          'dreamSchemaVersion',
+          'emotions',
+          'followUpAnswer',
+          'followUpCreatedAt',
+          'followUpQuestion',
+          'fullInterpretation',
+          'id',
+          'initialInterpretation',
+          'interactionStatus',
+          'promptVersion',
+          'summary',
+          'timestamp',
+          'updatedAt',
+          'wakingContext',
+          'wakingEmotion'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'clientUpdatedAt',
+          'cloudSchemaVersion',
+          'createdAt',
+          'dateKey',
+          'deleted',
+          'description',
+          'dreamSchemaVersion',
+          'emotions',
+          'followUpAnswer',
+          'followUpCreatedAt',
+          'followUpQuestion',
+          'fullInterpretation',
+          'id',
+          'initialInterpretation',
+          'interactionStatus',
+          'promptVersion',
+          'summary',
+          'timestamp',
+          'updatedAt',
+          'wakingContext',
+          'wakingEmotion'
+        ]) &&
+        request.resource.data.clientUpdatedAt is int &&
+        request.resource.data.clientUpdatedAt > 0 &&
+        request.resource.data.cloudSchemaVersion == 1 &&
+        request.resource.data.createdAt is int &&
+        request.resource.data.createdAt > 0 &&
+        request.resource.data.dateKey is string &&
+        request.resource.data.dateKey.size() <= 10 &&
+        request.resource.data.deleted == false &&
+        request.resource.data.description is string &&
+        request.resource.data.description.size() <= 20000 &&
+        request.resource.data.dreamSchemaVersion is int &&
+        request.resource.data.dreamSchemaVersion > 0 &&
+        request.resource.data.emotions is list &&
+        request.resource.data.emotions.size() <= 5 &&
+        (request.resource.data.emotions.size() < 1 ||
+          (request.resource.data.emotions[0] is string &&
+            request.resource.data.emotions[0].size() <= 100)) &&
+        (request.resource.data.emotions.size() < 2 ||
+          (request.resource.data.emotions[1] is string &&
+            request.resource.data.emotions[1].size() <= 100)) &&
+        (request.resource.data.emotions.size() < 3 ||
+          (request.resource.data.emotions[2] is string &&
+            request.resource.data.emotions[2].size() <= 100)) &&
+        (request.resource.data.emotions.size() < 4 ||
+          (request.resource.data.emotions[3] is string &&
+            request.resource.data.emotions[3].size() <= 100)) &&
+        (request.resource.data.emotions.size() < 5 ||
+          (request.resource.data.emotions[4] is string &&
+            request.resource.data.emotions[4].size() <= 100)) &&
+        request.resource.data.followUpAnswer is string &&
+        request.resource.data.followUpAnswer.size() <= 30000 &&
+        request.resource.data.followUpCreatedAt is int &&
+        request.resource.data.followUpCreatedAt >= 0 &&
+        request.resource.data.followUpQuestion is string &&
+        request.resource.data.followUpQuestion.size() <= 12000 &&
+        request.resource.data.fullInterpretation is string &&
+        request.resource.data.fullInterpretation.size() <= 50000 &&
+        request.resource.data.id is string &&
+        request.resource.data.id.size() > 0 &&
+        request.resource.data.id.size() <= 500 &&
+        request.resource.data.initialInterpretation is string &&
+        request.resource.data.initialInterpretation.size() <= 30000 &&
+        request.resource.data.interactionStatus is string &&
+        request.resource.data.interactionStatus.size() <= 50 &&
+        request.resource.data.promptVersion is string &&
+        request.resource.data.promptVersion.size() <= 80 &&
+        request.resource.data.summary is string &&
+        request.resource.data.summary.size() <= 500 &&
+        request.resource.data.timestamp is int &&
+        request.resource.data.timestamp > 0 &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.wakingContext is string &&
+        request.resource.data.wakingContext.size() <= 12000 &&
+        request.resource.data.wakingEmotion is string &&
+        request.resource.data.wakingEmotion.size() <= 500;
+    }
+
+    function hasValidMonthlyAnalysis() {
+      return request.resource.data.keys().hasAll([
+          'analyzedDreamCount',
+          'clientUpdatedAt',
+          'createdAt',
+          'dreamCount',
+          'nextAvailableAt',
+          'periodKey',
+          'periodLabel',
+          'schemaVersion',
+          'text',
+          'updatedAt'
+        ]) &&
+        request.resource.data.keys().hasOnly([
+          'analyzedDreamCount',
+          'clientUpdatedAt',
+          'createdAt',
+          'dreamCount',
+          'nextAvailableAt',
+          'periodKey',
+          'periodLabel',
+          'schemaVersion',
+          'text',
+          'updatedAt'
+        ]) &&
+        request.resource.data.analyzedDreamCount is int &&
+        request.resource.data.analyzedDreamCount >= 0 &&
+        request.resource.data.clientUpdatedAt is int &&
+        request.resource.data.clientUpdatedAt > 0 &&
+        request.resource.data.createdAt is int &&
+        request.resource.data.createdAt > 0 &&
+        request.resource.data.dreamCount is int &&
+        request.resource.data.dreamCount >= 0 &&
+        request.resource.data.nextAvailableAt is int &&
+        request.resource.data.nextAvailableAt >= 0 &&
+        request.resource.data.periodKey is string &&
+        request.resource.data.periodKey.size() <= 100 &&
+        request.resource.data.periodLabel is string &&
+        request.resource.data.periodLabel.size() <= 200 &&
+        request.resource.data.schemaVersion == 1 &&
+        request.resource.data.text is string &&
+        request.resource.data.text.size() <= 50000 &&
+        request.resource.data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow read, write: if ownsUserDocument(userId);
+
+      match /private/profile {
+        allow read, delete: if ownsUserDocument(userId);
+        allow create, update: if ownsUserDocument(userId) &&
+          (hasValidProfileBackup() || hasValidDisabledProfileBackup());
+      }
+
+      match /private/journalSync {
+        allow read: if ownsUserDocument(userId);
+        allow create, update: if ownsUserDocument(userId) &&
+          hasValidJournalSyncSetting();
+      }
+
+      match /private/monthlyAnalysis {
+        allow read, delete: if ownsUserDocument(userId);
+        allow create, update: if ownsUserDocument(userId) &&
+          hasJournalSyncEnabled(userId) &&
+          hasValidMonthlyAnalysis();
+      }
+
+      match /dreams/{dreamId} {
+        allow read, delete: if ownsUserDocument(userId);
+        allow create, update: if ownsUserDocument(userId) &&
+          hasJournalSyncEnabled(userId) &&
+          (hasValidDreamRecord() || hasValidDreamTombstone());
+      }
 
       match /{document=**} {
         allow read, write: if false;
@@ -22,7 +322,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /privateChineseNatalReadings/{userId} {
+      allow read, write: if false;
+    }
+
+    match /privateChineseDailyReadings/{dateKey} {
+      allow read, write: if false;
+    }
+
     match /privateEntitlements/{userId} {
+      allow read, write: if false;
+    }
+
+    match /privateBetaPrograms/{programId} {
       allow read, write: if false;
     }
 

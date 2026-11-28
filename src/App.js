@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler';
-import React, { useEffect } from 'react';
-import { Alert, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   initialWindowMetrics,
@@ -11,25 +11,144 @@ import * as SystemUI from 'expo-system-ui';
 import { GlobalProvider } from './GlobalContext';
 import { useAuth } from './auth/useAuth';
 import StackNavigator from './navigation/StackNavigator';
-import NotificationModal from './components/NotificationModal';
+import AppIcon from './components/AppIcon';
 import PremiumPaywallModal from './components/PremiumPaywallModal';
+import AppUpdateBanner from './updates/AppUpdateBanner';
+import { AppUpdateProvider } from './updates/AppUpdateContext';
 import { SubscriptionContext } from './subscriptions/SubscriptionContext';
 import { useSubscriptionState } from './subscriptions/useSubscriptionState';
 import { ThemeProvider, useAppTheme } from './theme/ThemeContext';
 import { darkColors } from './theme/tokens';
+import { JournalSyncProvider } from './sync/JournalSyncContext';
 import {
   initializeTelemetry,
   setTelemetryConsent,
   setTelemetryUserProperties,
 } from './services/telemetry';
+import {
+  ensureAppCheckReady,
+  getAppCheckConfiguration,
+} from './firebase/appCheck';
+import { useDreamReminders } from './reminders/useDreamReminders';
+import { useChineseHoroscopeReminder } from './reminders/useChineseHoroscopeReminder';
 
 SystemUI.setBackgroundColorAsync(darkColors.background).catch(() => {});
 
 export default function App() {
   return (
     <ThemeProvider>
-      <AppContent />
+      <AppCheckGate />
     </ThemeProvider>
+  );
+}
+
+function BrandedLaunchScreen() {
+  return (
+    <View
+      accessible
+      accessibilityLabel="Cargando Lunentra"
+      accessibilityRole="progressbar"
+      style={{
+        alignItems: 'center',
+        backgroundColor: darkColors.background,
+        flex: 1,
+        justifyContent: 'center',
+      }}
+    >
+      <StatusBar backgroundColor={darkColors.background} style="light" />
+      <AppIcon
+        name="moon"
+        size={120}
+        color={darkColors.ink}
+        strokeWidth={0}
+      />
+    </View>
+  );
+}
+
+function AppCheckGate() {
+  const [status, setStatus] = useState('loading');
+  const { usesDebugProvider, hasConfiguredDebugToken } =
+    getAppCheckConfiguration();
+
+  const prepareAppCheck = useCallback(() => {
+    setStatus('loading');
+    ensureAppCheckReady()
+      .then(() => setStatus('ready'))
+      .catch(() => setStatus('error'));
+  }, []);
+
+  useEffect(() => {
+    prepareAppCheck();
+  }, [prepareAppCheck]);
+
+  if (status === 'ready') {
+    return <AppContent />;
+  }
+
+  if (status === 'loading') {
+    return <BrandedLaunchScreen />;
+  }
+
+  const detail = usesDebugProvider && !hasConfiguredDebugToken
+    ? 'Este build de desarrollo necesita un token de depuración autorizado en Firebase App Check.'
+    : usesDebugProvider
+      ? 'Firebase rechazó el token de depuración configurado para este build.'
+      : 'No se pudo verificar esta instalación. Instala o actualiza Lunentra desde Google Play y vuelve a intentarlo.';
+
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        backgroundColor: darkColors.background,
+        flex: 1,
+        justifyContent: 'center',
+        paddingHorizontal: 28,
+      }}
+    >
+      <Text
+        style={{
+          color: darkColors.ink,
+          fontSize: 20,
+          fontWeight: '800',
+          textAlign: 'center',
+        }}
+      >
+        No pudimos verificar la app
+      </Text>
+      <Text
+        style={{
+          color: darkColors.muted,
+          fontSize: 15,
+          lineHeight: 22,
+          marginTop: 12,
+          textAlign: 'center',
+        }}
+      >
+        {detail}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={prepareAppCheck}
+        style={{
+          backgroundColor: darkColors.primary,
+          borderRadius: 12,
+          marginTop: 24,
+          paddingHorizontal: 22,
+          paddingVertical: 12,
+        }}
+      >
+        <Text
+          style={{
+            color: darkColors.background,
+            fontSize: 15,
+            fontWeight: '800',
+          }}
+        >
+          Reintentar
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -43,20 +162,20 @@ function AppContent() {
     resetPassword,
     signInAsGuest,
     signOut,
-    modalVisible,
-    setModalVisible,
-    notificationMessage,
-    enableNotifications,
     deleteAccount,
   } = useAuth();
   const subscription = useSubscriptionState(user);
+  const dreamReminders = useDreamReminders(user);
+  const chineseHoroscopeReminder = useChineseHoroscopeReminder(user);
   const { colors, isDark, isReady } = useAppTheme();
 
   useEffect(() => {
+    if (loading || !isReady) return;
+
     SystemUI.setBackgroundColorAsync(colors.background).catch(error => {
       console.error('No se pudo actualizar el fondo del sistema:', error);
     });
-  }, [colors.background]);
+  }, [colors.background, isReady, loading]);
 
   useEffect(() => {
     if (loading || !isReady) return undefined;
@@ -67,7 +186,7 @@ function AppContent() {
 
       Alert.alert(
         'Ayúdanos a mejorar Lunentra',
-        'Con tu permiso, recopilaremos uso anónimo, fallos y rendimiento. Nunca enviaremos tus sueños, respuestas del perfil ni el contenido de tus lecturas. Puedes cambiarlo después en Privacidad y control.',
+        'Si nos das permiso, recibiremos datos anónimos sobre cómo se usa la app y sobre posibles problemas. Nunca incluyen tus sueños, respuestas personales ni lecturas. Puedes cambiar esta opción después en Ajustes.',
         [
           {
             text: 'Ahora no',
@@ -97,37 +216,33 @@ function AppContent() {
       ? 'signed_out'
       : user.isAnonymous
         ? 'guest'
-        : subscription.isPremium
-          ? 'premium'
-          : 'free';
+        : subscription.isBeta
+          ? 'beta'
+          : subscription.isPremium
+            ? 'premium'
+            : 'free';
 
     setTelemetryUserProperties({
       account_type: accountType,
+      beta_status: subscription.isBeta ? 'active' : 'inactive',
       premium_status: subscription.isPremium ? 'active' : 'inactive',
     }).catch(() => null);
-  }, [loading, subscription.isPremium, user]);
+  }, [loading, subscription.isBeta, subscription.isPremium, user]);
 
   const showInfo = () => {
     alert(
-      'Estas respuestas son opcionales. Ayudan a que Lunentra tenga en cuenta tu momento personal en lugar de usar significados genéricos.'
+      'Responder es opcional. Tus respuestas ayudan a que Lunentra tenga en cuenta cómo te sientes y lo que estás viviendo.'
     );
   };
 
   const showInfoInterpretation = () => {
     alert(
-      'Cada lectura es orientativa y puede tener en cuenta tu contexto personal. Tú decides qué parte te resulta útil.'
+      'Cada lectura es orientativa y puede tener en cuenta tus respuestas personales. Tú decides qué parte te resulta útil.'
     );
   };
 
   if (loading || !isReady) {
-    return (
-      <View
-        style={{
-          backgroundColor: isReady ? colors.background : darkColors.background,
-          flex: 1,
-        }}
-      />
-    );
+    return <BrandedLaunchScreen />;
   }
 
   return (
@@ -140,29 +255,36 @@ function AppContent() {
           style={isDark ? 'light' : 'dark'}
         />
         <SubscriptionContext.Provider value={subscription}>
-          <GlobalProvider userId={user?.uid}>
-            <StackNavigator
-              user={user}
-              signInWithGoogle={signInWithGoogle}
-              signInWithEmail={signInWithEmail}
-              registerWithEmail={registerWithEmail}
-              resetPassword={resetPassword}
-              signInAsGuest={signInAsGuest}
-              signOut={signOut}
-              showInfo={showInfo}
-              showInfoInterpretation={showInfoInterpretation}
-              enableNotifications={enableNotifications}
-              deleteAccount={deleteAccount}
-            />
+          <AppUpdateProvider>
+            <JournalSyncProvider
+              isAnonymous={Boolean(user?.isAnonymous)}
+              userId={user?.uid}
+            >
+              <GlobalProvider
+                isAnonymous={Boolean(user?.isAnonymous)}
+                userId={user?.uid}
+              >
+                <StackNavigator
+                  user={user}
+                  signInWithGoogle={signInWithGoogle}
+                  signInWithEmail={signInWithEmail}
+                  registerWithEmail={registerWithEmail}
+                  resetPassword={resetPassword}
+                  signInAsGuest={signInAsGuest}
+                  signOut={signOut}
+                  showInfo={showInfo}
+                  showInfoInterpretation={showInfoInterpretation}
+                  dreamReminders={dreamReminders}
+                  chineseHoroscopeReminder={chineseHoroscopeReminder}
+                  deleteAccount={deleteAccount}
+                />
 
-            <PremiumPaywallModal subscription={subscription} />
+                <PremiumPaywallModal subscription={subscription} />
+              </GlobalProvider>
+            </JournalSyncProvider>
 
-            <NotificationModal
-              visible={modalVisible}
-              message={notificationMessage}
-              onClose={() => setModalVisible(false)}
-            />
-          </GlobalProvider>
+            <AppUpdateBanner />
+          </AppUpdateProvider>
         </SubscriptionContext.Provider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -8,9 +8,17 @@ import {
 
 export const USER_STORAGE_KEYS = {
   profileResponses: uid => `respuestas_${uid}`,
+  profileSyncState: uid => `profileSyncState_${uid}`,
   dreams: uid => `suenosGuardados_${uid}`,
+  dreamTombstones: uid => `suenosEliminados_${uid}`,
   emotions: uid => `emocionesGuardadas_${uid}`,
   monthlyAnalysis: uid => `analisisMensual_${uid}`,
+  journalSyncState: uid => `journalSyncState_${uid}`,
+  dreamReminderState: uid => `dreamReminderState_${uid}`,
+  chineseHoroscope: uid => `chineseHoroscope_${uid}`,
+  chineseHoroscopeReminderState: uid =>
+    `chineseHoroscopeReminderState_${uid}`,
+  chineseHoroscopeAiConsent: uid => `chineseHoroscopeAiConsent_${uid}`,
   monthlyAnalysisPrivacyConsent: uid => `monthlyAnalysisPrivacyConsent_${uid}`,
   aiPrivacyConsent: uid => `aiPrivacyConsent_${uid}`,
 };
@@ -124,6 +132,35 @@ const writeProtectedStringById = async (uid, storageKey, value) => {
   await AsyncStorage.setItem(storageKey, protectedValue);
 };
 
+export const readUserJsonById = async (
+  uid,
+  keyFactory,
+  fallbackValue
+) => {
+  if (!uid) return fallbackValue;
+
+  const storedValue = await readProtectedStringById(uid, keyFactory(uid));
+  if (!storedValue) return fallbackValue;
+
+  try {
+    return JSON.parse(storedValue);
+  } catch (error) {
+    console.error('No se pudo leer un valor local protegido:', error);
+    return fallbackValue;
+  }
+};
+
+export const writeUserJsonById = async (uid, keyFactory, value) => {
+  if (!uid) return false;
+
+  await writeProtectedStringById(
+    uid,
+    keyFactory(uid),
+    JSON.stringify(value)
+  );
+  return true;
+};
+
 const parseJsonOrNull = (value) => {
   if (!value) return null;
 
@@ -161,6 +198,7 @@ const getRecordMergeKey = (record, index) => {
 
   return String(
     record.id ||
+      record.idHash ||
       record.dreamId ||
       record.createdAt ||
       record.timestamp ||
@@ -185,8 +223,12 @@ const pickNewestRecord = (sourceRecord, targetRecord) => {
   if (!targetRecord) return sourceRecord;
   if (!sourceRecord) return targetRecord;
 
-  const sourceCreatedAt = Number(sourceRecord?.createdAt || 0);
-  const targetCreatedAt = Number(targetRecord?.createdAt || 0);
+  const sourceCreatedAt = Number(
+    sourceRecord?.updatedAt || sourceRecord?.createdAt || 0
+  );
+  const targetCreatedAt = Number(
+    targetRecord?.updatedAt || targetRecord?.createdAt || 0
+  );
 
   return sourceCreatedAt > targetCreatedAt ? sourceRecord : targetRecord;
 };
@@ -202,11 +244,22 @@ const mergeStoredValue = (keyName, sourceValue, targetValue) => {
     return JSON.stringify(mergeProfileResponses(sourceJson, targetJson));
   }
 
-  if (keyName === 'dreams' || keyName === 'emotions') {
+  if (
+    keyName === 'dreams' ||
+    keyName === 'dreamTombstones' ||
+    keyName === 'emotions'
+  ) {
     return JSON.stringify(mergeRecordArrays(sourceJson, targetJson));
   }
 
   if (keyName === 'monthlyAnalysis') {
+    return JSON.stringify(pickNewestRecord(sourceJson, targetJson));
+  }
+
+  if (
+    keyName === 'chineseHoroscope' ||
+    keyName === 'chineseHoroscopeReminderState'
+  ) {
     return JSON.stringify(pickNewestRecord(sourceJson, targetJson));
   }
 

@@ -1,6 +1,6 @@
 # Borrador de Seguridad de los datos de Google Play
 
-Preparado a partir del comportamiento de la versión Android 1.0.0 (código 6). Debe revisarse de nuevo si cambian los SDK, el almacenamiento, la analítica o la política del proveedor de IA.
+Preparado a partir del comportamiento previsto para la próxima versión Android. Debe revisarse de nuevo si cambian los SDK, el almacenamiento, la analítica o la política del proveedor de IA.
 
 ## Recogida y seguridad
 
@@ -31,17 +31,17 @@ Preparado a partir del comportamiento de la versión Android 1.0.0 (código 6). 
 
 - **Nombre y correo:** Firebase Authentication los conserva cuando el usuario elige Google o correo. Son opcionales porque existe el modo invitado.
 - **IDs de usuario:** Firebase UID, ID de instalación y el mismo UID usado como identificador de RevenueCat. Se utilizan para autenticar, aplicar cuotas, sincronizar Premium y asociar eventos operativos.
-- **Otra información e información de salud:** las respuestas opcionales del perfil pueden contener relaciones, historia personal, emociones, estrés o ansiedad. Solo salen del dispositivo cuando el usuario acepta solicitar una lectura de IA.
+- **Otra información e información de salud:** las respuestas opcionales del perfil, los sueños y sus asociaciones pueden contener relaciones, historia personal, emociones, estrés o ansiedad. La fecha y la hora opcional de nacimiento salen del dispositivo solo cuando el usuario acepta crear su carta: la función segura de Firebase las usa para calcularla y OpenAI recibe únicamente la carta derivada, no esos datos originales. La fecha y la hora se conservan cifradas en el dispositivo y no forman parte de la copia sincronizada de sueños o respuestas.
 - **Historial de compras:** RevenueCat y el servidor procesan producto, estado y vigencia de la suscripción. RevenueCat indica que este tipo es obligatorio y que sus finalidades son funcionalidad y analítica.
 - **Ubicación aproximada:** Google Analytics puede derivar el país o la región aproximada a partir de datos técnicos de conexión; no se recoge ubicación precisa.
-- **Interacciones:** con consentimiento se guardan eventos limitados como pantallas, apertura del paywall, inicio/resultado de compra, uso de una lectura o guardado de una reflexión. No incluyen el texto del sueño.
+- **Interacciones:** con consentimiento se guardan eventos limitados como pantallas, apertura del paywall, inicio/resultado de compra o uso de una lectura. No incluyen el texto del sueño.
 - **Fallos, diagnósticos y rendimiento:** con consentimiento, Firebase Crashlytics y Performance Monitoring recogen fallos, versión de la app y del sistema, modelo de dispositivo, estado técnico, latencias y trazas. No se adjuntan sueños, perfil ni contenido de IA.
-- **Otro contenido generado por el usuario:** texto del sueño, asociaciones y contexto enviados voluntariamente para una lectura, además de la respuesta de IA y el motivo enviados al denunciarla. El diario que nunca se envía y permanece cifrado en el dispositivo queda fuera del alcance de la declaración.
-- **Dispositivo u otros IDs:** ID de instalación para límites y prevención de abuso, y token de notificación solo cuando el usuario activa recordatorios.
+- **Otro contenido generado por el usuario:** texto del sueño, asociaciones y contexto enviados voluntariamente para una lectura; sueños, interpretaciones, emociones asociadas y lecturas profundas cuando se activa la copia privada del diario; la copia opcional de las siete respuestas del perfil; la carta china derivada y su lectura asociada a la cuenta; además de la respuesta de IA y el motivo enviados al denunciarla. El contenido que permanece únicamente cifrado en el dispositivo queda fuera del alcance de la declaración.
+- **Dispositivo u otros IDs:** ID de instalación para límites y prevención de abuso. Los recordatorios se programan localmente y no envían un token de notificación a Firebase.
 
 ## Tipos que no se deben seleccionar para esta versión
 
-- Ubicación aproximada o precisa.
+- Ubicación precisa.
 - Información de pago o tarjeta; la recoge Google Play directamente y Lunentra no accede a ella.
 - Número de teléfono; la versión 6 ya no ofrece autenticación por SMS.
 - Fotos, vídeos, audio, archivos, calendario, contactos, mensajes, historial web o aplicaciones instaladas.

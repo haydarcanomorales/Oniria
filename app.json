@@ -2,21 +2,24 @@
   "expo": {
     "name": "Lunentra",
     "slug": "oniria",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "scheme": "lunentra",
     "orientation": "portrait",
     "icon": "./assets/app-icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#07111F",
+    "backgroundColor": "#0B1320",
     "newArchEnabled": true,
     "splash": {
-      "backgroundColor": "#07111F"
+      "backgroundColor": "#0B1320"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nicarao.lunentra",
       "googleServicesFile": "./assets/GoogleService-Info.plist",
-      "jsEngine": "hermes"
+      "jsEngine": "hermes",
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -34,13 +37,15 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
-      ]
+      ],
+      "runtimeVersion": "1.0.2"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
+      "expo-notifications",
       "@react-native-google-signin/google-signin",
       "expo-asset",
       [
@@ -84,6 +89,9 @@
       "eas": {
         "projectId": "de3cff3c-af28-4cdb-b751-5997716a55f3"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/de3cff3c-af28-4cdb-b751-5997716a55f3"
     }
   }
 }

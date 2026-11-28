@@ -51,11 +51,11 @@ export default function DropdownMenu({ isVisible, onClose, signOut, user }) {
     }
   }, [fadeAnim, isVisible, translateY]);
 
-  const handleNavigate = (screen) => {
+  const handleNavigate = (screen, params) => {
     if (screen === 'Cuenta' && user?.isAnonymous) {
       trackProductEvent('account_cta_clicked', { reason: 'menu' });
     }
-    navigationRef.navigate(screen);
+    navigationRef.navigate(screen, params);
     onClose();
   };
 
@@ -137,7 +137,7 @@ export default function DropdownMenu({ isVisible, onClose, signOut, user }) {
             onPress={() => handleNavigate('Perfil')}
           >
             <AppIcon name="profile" size={20} color={colors.ink} />
-            <Text style={styles.menuText}>Mi contexto</Text>
+            <Text style={styles.menuText}>Sobre mí</Text>
           </TouchableOpacity>
 
           {user?.isAnonymous ? (
@@ -171,15 +171,18 @@ export default function DropdownMenu({ isVisible, onClose, signOut, user }) {
             onPress={() => handleNavigate('Configuracion')}
           >
             <AppIcon name="settings" size={20} color={colors.ink} />
-            <Text style={styles.menuText}>Configuración</Text>
+            <Text style={styles.menuText}>Ajustes</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.menuItem}
-            onPress={() => handleNavigate('PlanPremium')}
+            onPress={() => handleNavigate('PlanPremium', {
+              reason: '',
+              source: 'menu',
+            })}
           >
             <AppIcon name="sparkles" size={20} color={colors.ink} />
-            <Text style={styles.menuText}>Plan y Premium</Text>
+            <Text style={styles.menuText}>Planes y Premium</Text>
           </TouchableOpacity>
 
           <View style={styles.divider} />

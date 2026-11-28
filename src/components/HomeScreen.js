@@ -18,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Inicio from '../screens/Inicio';
 import AppIcon from './AppIcon';
 import OnboardingScreen from './OnboardingScreen';
@@ -180,6 +181,7 @@ export default function HomeScreen({
   heroTitle = 'Otra mirada a lo que sueñas.',
   heroText = 'Describe un sueño, recibe una lectura orientativa y reconoce patrones con el tiempo.',
 }) {
+  const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const styles = useThemeStyles(createStyles);
   const [email, setEmail] = useState('');
@@ -324,7 +326,16 @@ export default function HomeScreen({
             locations={[0, 0.52, 1]}
             style={styles.heroScrim}
           />
-          <View style={styles.heroContent}>
+          <View
+            style={[
+              styles.heroContent,
+              {
+                paddingLeft: 24 + insets.left,
+                paddingRight: 24 + insets.right,
+                paddingTop: 44 + (forceAuthOptions ? 0 : insets.top),
+              },
+            ]}
+          >
             <View style={styles.brandRow}>
               <Image source={AUTH_MARK_IMAGE} style={styles.brandMark} />
               <Text style={styles.brandName}>Lunentra</Text>
@@ -334,7 +345,16 @@ export default function HomeScreen({
           </View>
         </ImageBackground>
 
-        <View style={styles.authPanel}>
+        <View
+          style={[
+            styles.authPanel,
+            {
+              paddingBottom: 28 + insets.bottom,
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+            },
+          ]}
+        >
           <View style={styles.panelInner}>
             <View style={styles.panelHeader}>
               <Text style={styles.title}>{panelTitle}</Text>
