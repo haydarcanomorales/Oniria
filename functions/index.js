@@ -2677,7 +2677,6 @@ exports.getChineseNatalReading = aiFunction(async (
   });
   const birthTime = readChineseBirthTime(data);
   const yearBoundary = readChineseYearBoundary(data);
-  readString(data, "birthTimezone", {maxLength: 80});
   assertChineseBirthDate(birthDate);
 
   let chart;
@@ -2733,6 +2732,36 @@ exports.getChineseDailyReading = aiFunction(async (
     generatedAt: result.generatedAtMillis || Date.now(),
   };
 });
+
+exports.deleteChineseHoroscopeData = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      region: REGION,
+      timeoutSeconds: 30,
+    },
+    async (request) => {
+      requireAuth(request);
+      const uid = request.auth.uid;
+
+      try {
+        await Promise.all([
+          getChineseNatalReadingRef(uid).delete(),
+          getAiUsageRef(uid).set({
+            chineseNatalDayKey: admin.firestore.FieldValue.delete(),
+            chineseNatalGenerationCount: admin.firestore.FieldValue.delete(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, {merge: true}),
+        ]);
+        return {deleted: true};
+      } catch (error) {
+        console.error("Error borrando los datos del horóscopo chino:", error);
+        throw new HttpsError(
+            "internal",
+            "No se pudieron eliminar los datos del horóscopo chino.",
+        );
+      }
+    },
+);
 
 exports.generateChineseDailyReadings = onSchedule(
     {

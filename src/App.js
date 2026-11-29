@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import {
   initialWindowMetrics,
@@ -11,7 +11,6 @@ import * as SystemUI from 'expo-system-ui';
 import { GlobalProvider } from './GlobalContext';
 import { useAuth } from './auth/useAuth';
 import StackNavigator from './navigation/StackNavigator';
-import AppIcon from './components/AppIcon';
 import PremiumPaywallModal from './components/PremiumPaywallModal';
 import AppUpdateBanner from './updates/AppUpdateBanner';
 import { AppUpdateProvider } from './updates/AppUpdateContext';
@@ -31,6 +30,8 @@ import {
 } from './firebase/appCheck';
 import { useDreamReminders } from './reminders/useDreamReminders';
 import { useChineseHoroscopeReminder } from './reminders/useChineseHoroscopeReminder';
+
+const SPLASH_ICON = require('../assets/splash-icon-light.png');
 
 SystemUI.setBackgroundColorAsync(darkColors.background).catch(() => {});
 
@@ -56,11 +57,11 @@ function BrandedLaunchScreen() {
       }}
     >
       <StatusBar backgroundColor={darkColors.background} style="light" />
-      <AppIcon
-        name="moon"
-        size={120}
-        color={darkColors.ink}
-        strokeWidth={0}
+      <Image
+        fadeDuration={0}
+        resizeMode="contain"
+        source={SPLASH_ICON}
+        style={{ height: 240, width: 240 }}
       />
     </View>
   );

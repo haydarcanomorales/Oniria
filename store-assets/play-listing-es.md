@@ -23,7 +23,7 @@ Con Lunentra puedes:
 • Generar una lectura profunda de patrones a partir de 6 registros.
 • Hacer una ampliación para profundizar en cada lectura.
 • Calcular tu animal, elemento y carta china con hora opcional.
-• Consultar una lectura general y un horóscopo chino diario compartido por signo.
+• Consultar una lectura general y un horóscopo chino diario base compartido por signo, con un matiz elemental calculado localmente y un historial de notas opcionales.
 • Acceder con Google o correo electrónico, o probar la app como invitado.
 • Controlar el consentimiento de IA, las copias privadas y el borrado de tus datos o tu cuenta.
 

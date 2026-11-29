@@ -19,7 +19,8 @@ No está publicada todavía como versión de producción.
 - Cada registro se crea a partir de una lectura de IA y queda disponible en el historial.
 - Interpretación, resumen, emociones y patrones profundos mediante OpenAI.
 - Horóscopo chino con signo y elemento, carta BaZi de tres o cuatro pilares,
-  lectura general, guía diaria cacheada por signo y recordatorio local configurable.
+  lectura general, guía diaria cacheada por signo, matiz elemental local,
+  historial reciente con notas cifradas y recordatorio configurable.
 - Uso inicial como invitado y migración posterior a una cuenta.
 - Arquitectura local-first con copias privadas opcionales por UID para recuperar el diario y el contexto personal.
 - Cifrado local XChaCha20-Poly1305 y almacenamiento seguro de claves.

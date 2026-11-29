@@ -249,6 +249,15 @@ export const setChineseHoroscopeReminderEnabled = async (userId, enabled) => {
     return status;
   }
 
+  const horoscopeState = await readUserJsonById(
+    userId,
+    USER_STORAGE_KEYS.chineseHoroscope,
+    null
+  );
+  if (!horoscopeState?.natal?.chart) {
+    throw new Error('Primero crea tu carta china.');
+  }
+
   const permission = await requestPermission();
   if (!permission.granted) {
     state = await writeState(userId, { ...state, enabled: false });

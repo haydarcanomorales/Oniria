@@ -12,6 +12,7 @@
     "dev-client:tunnel": "expo start --dev-client --tunnel",
     "android:reverse": "adb reverse tcp:8081 tcp:8081",
     "android": "expo run:android",
+    "test:chinese-domain": "node test/chineseHoroscopeDomain.test.js",
     "update:production": "eas update --channel production --environment production --platform android --clear-cache",
     "ios": "expo run:ios",
     "web": "expo start --web"
@@ -42,6 +43,7 @@
     "expo-linear-gradient": "~15.0.8",
     "expo-notifications": "~0.32.17",
     "expo-secure-store": "~15.0.8",
+    "expo-splash-screen": "~31.0.13",
     "expo-status-bar": "~3.0.9",
     "expo-system-ui": "~6.0.9",
     "expo-task-manager": "~14.0.9",

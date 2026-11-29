@@ -239,9 +239,15 @@ export default function StackNavigator({
         />
         <Stack.Screen
           name="LecturaHoroscopoChino"
-          component={ChineseNatalReading}
           options={{ title: 'Tu carta china' }}
-        />
+        >
+          {props => (
+            <ChineseNatalReading
+              {...props}
+              chineseHoroscopeReminder={chineseHoroscopeReminder}
+            />
+          )}
+        </Stack.Screen>
         <Stack.Screen
           name="DetalleSueno"
           component={DreamDetail}

@@ -1,21 +1,36 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import AppIcon from '../components/AppIcon';
 import ReportAiContentButton from '../components/ReportAiContentButton';
 import {
+  formatChineseDateKey,
+  getPersonalDailyInsight,
+} from '../domain/chineseHoroscope';
+import { requestChineseHoroscopeAiConsent } from '../services/chineseHoroscopeConsent';
+import {
   getLocalDateKey,
   loadChineseHoroscopeState,
   loadOrCreateChineseDailyReading,
+  saveChineseDailyReflection,
   serializeChineseReadingForReport,
 } from '../services/chineseHoroscopeRepository';
+import { hasAcceptedChineseHoroscopeAiPrivacyNotice } from '../services/privacyRepository';
 import { trackProductEvent } from '../services/productAnalytics';
 import { radii, screenPadding, spacing, typography } from '../theme/tokens';
 import { useAppTheme, useThemeStyles } from '../theme/ThemeContext';
@@ -37,17 +52,36 @@ export default function ChineseHoroscope({ navigation, route }) {
   const { colors } = useAppTheme();
   const styles = useThemeStyles(createStyles);
   const refreshToken = route.params?.refreshToken;
+  const openSource = route.params?.source || 'horoscope-hub';
   const [state, setState] = useState(null);
   const [daily, setDaily] = useState(null);
   const [loading, setLoading] = useState(true);
   const [dailyLoading, setDailyLoading] = useState(false);
   const [dailyError, setDailyError] = useState('');
+  const [aiConsent, setAiConsent] = useState(false);
+  const [reflection, setReflection] = useState('');
+  const [savedReflection, setSavedReflection] = useState('');
+  const [savingReflection, setSavingReflection] = useState(false);
+  const [expandedHistoryDate, setExpandedHistoryDate] = useState('');
+  const trackedDailyKeysRef = useRef(new Set());
+  const lastOpenTrackingKeyRef = useRef('');
 
-  const loadDaily = useCallback(async nextState => {
+  const loadDaily = useCallback(async (
+    nextState,
+    { allowNetwork = true } = {}
+  ) => {
     if (!nextState?.natal?.chart) return;
     const dateKey = getLocalDateKey();
     const localDaily = nextState.dailyByDate?.[dateKey] || null;
-    if (localDaily) setDaily(localDaily);
+    setDaily(localDaily);
+    setReflection(localDaily?.reflection || '');
+    setSavedReflection(localDaily?.reflection || '');
+
+    if (!allowNetwork) {
+      setDailyLoading(false);
+      setDailyError('');
+      return;
+    }
 
     setDailyLoading(!localDaily);
     setDailyError('');
@@ -55,10 +89,16 @@ export default function ChineseHoroscope({ navigation, route }) {
       const result = await loadOrCreateChineseDailyReading({ state: nextState });
       setState(result.state);
       setDaily(result.daily);
-      trackProductEvent('chinese_daily_opened', {
-        animalId: result.daily.context.animal.id,
-        date: dateKey,
-      });
+      setReflection(result.daily.reflection || '');
+      setSavedReflection(result.daily.reflection || '');
+      const trackingKey = `${dateKey}:${result.daily.context.animal.id}`;
+      if (!trackedDailyKeysRef.current.has(trackingKey)) {
+        trackedDailyKeysRef.current.add(trackingKey);
+        trackProductEvent('chinese_daily_opened', {
+          animalId: result.daily.context.animal.id,
+          date: dateKey,
+        });
+      }
     } catch (error) {
       console.error('Error cargando el horóscopo chino diario:', error);
       if (!localDaily) {
@@ -72,12 +112,15 @@ export default function ChineseHoroscope({ navigation, route }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const nextState = await loadChineseHoroscopeState();
+      const [nextState, hasConsent] = await Promise.all([
+        loadChineseHoroscopeState(),
+        hasAcceptedChineseHoroscopeAiPrivacyNotice(),
+      ]);
       setState(nextState);
-      trackProductEvent('chinese_horoscope_opened', {
-        source: 'horoscope-hub',
-      });
-      if (nextState.natal?.chart) await loadDaily(nextState);
+      setAiConsent(hasConsent);
+      if (nextState.natal?.chart) {
+        await loadDaily(nextState, { allowNetwork: hasConsent });
+      }
     } catch (error) {
       console.error('Error cargando el horóscopo chino:', error);
       setDailyError('No pudimos abrir tus lecturas. Inténtalo de nuevo.');
@@ -85,6 +128,13 @@ export default function ChineseHoroscope({ navigation, route }) {
       setLoading(false);
     }
   }, [loadDaily]);
+
+  useEffect(() => {
+    const trackingKey = `${openSource}:${refreshToken || 'screen'}`;
+    if (lastOpenTrackingKeyRef.current === trackingKey) return;
+    lastOpenTrackingKeyRef.current = trackingKey;
+    trackProductEvent('chinese_horoscope_opened', { source: openSource });
+  }, [openSource, refreshToken]);
 
   useEffect(() => {
     load();
@@ -98,6 +148,48 @@ export default function ChineseHoroscope({ navigation, route }) {
       appStateSubscription.remove();
     };
   }, [load, navigation, refreshToken]);
+
+  const handleRequestConsent = async () => {
+    const accepted = await requestChineseHoroscopeAiConsent();
+    if (!accepted) return;
+    setAiConsent(true);
+    await loadDaily(state, { allowNetwork: true });
+  };
+
+  const handleSaveReflection = async () => {
+    if (!daily || savingReflection) return;
+    setSavingReflection(true);
+    try {
+      const result = await saveChineseDailyReflection(
+        getLocalDateKey(),
+        reflection
+      );
+      setState(result.state);
+      setDaily(result.daily);
+      setReflection(result.daily.reflection || '');
+      setSavedReflection(result.daily.reflection || '');
+    } catch (error) {
+      console.error('Error guardando la reflexión diaria:', error);
+      Alert.alert('No pudimos guardar tu reflexión', 'Inténtalo de nuevo.');
+    } finally {
+      setSavingReflection(false);
+    }
+  };
+
+  const historyEntries = useMemo(() => {
+    const todayKey = getLocalDateKey();
+    return Object.entries(state?.dailyByDate || {})
+      .filter(([dateKey, item]) =>
+        dateKey !== todayKey && item?.context && item?.reading
+      )
+      .sort(([first], [second]) => second.localeCompare(first))
+      .slice(0, 7);
+  }, [state]);
+
+  const personalInsight = useMemo(
+    () => getPersonalDailyInsight(state?.natal?.chart, daily?.context),
+    [daily?.context, state?.natal?.chart]
+  );
 
   if (loading && !state) {
     return (
@@ -217,7 +309,21 @@ export default function ChineseHoroscope({ navigation, route }) {
         <Text style={styles.today}>{formatToday()}</Text>
       </View>
 
-      {dailyLoading && !reading ? (
+      {!aiConsent && !reading ? (
+        <View style={styles.consentCard}>
+          <AppIcon name="shield" size={21} color={colors.primary} />
+          <View style={styles.consentCopy}>
+            <Text style={styles.consentTitle}>Activa la lectura de hoy</Text>
+            <Text style={styles.consentText}>
+              Tu carta ya está guardada. Para preparar una lectura nueva necesitamos
+              tu permiso para usar con IA únicamente el contexto simbólico derivado.
+            </Text>
+            <TouchableOpacity onPress={handleRequestConsent}>
+              <Text style={styles.consentAction}>Revisar y continuar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : dailyLoading && !reading ? (
         <View style={styles.dailyLoadingCard}>
           <ActivityIndicator color={colors.primary} size="small" />
           <Text style={styles.dailyLoadingText}>
@@ -254,11 +360,23 @@ export default function ChineseHoroscope({ navigation, route }) {
                 <Text style={styles.symbolicValue}>{context.symbolism.color}</Text>
               </View>
               <View style={styles.symbolicChip}>
-                <Text style={styles.symbolicLabel}>NÚMERO</Text>
+                <Text style={styles.symbolicLabel}>CLAVE</Text>
                 <Text style={styles.symbolicValue}>{context.symbolism.number}</Text>
               </View>
             </View>
+            <Text style={styles.symbolicMethod}>
+              El foco, el color y la clave son apoyos editoriales para observar el
+              día; no son números de la suerte ni predicciones.
+            </Text>
           </View>
+
+          {personalInsight ? (
+            <View style={styles.personalCard}>
+              <Text style={styles.personalEyebrow}>MATIZ DE TU CARTA</Text>
+              <Text style={styles.personalTitle}>{personalInsight.label}</Text>
+              <Text style={styles.personalText}>{personalInsight.text}</Text>
+            </View>
+          ) : null}
 
           {DAILY_SECTIONS.map(([title, key]) => (
             <View key={key} style={styles.dailySection}>
@@ -282,6 +400,46 @@ export default function ChineseHoroscope({ navigation, route }) {
             <Text style={styles.questionText}>{reading.reflectionQuestion}</Text>
           </View>
 
+          <View style={styles.reflectionCard}>
+            <Text style={styles.reflectionTitle}>Tu nota de hoy</Text>
+            <Text style={styles.reflectionIntro}>
+              Guarda una frase sobre lo que te resultó útil o reconocible.
+            </Text>
+            <TextInput
+              accessibilityLabel="Reflexión personal sobre la lectura de hoy"
+              maxLength={600}
+              multiline
+              onChangeText={setReflection}
+              placeholder="Hoy quiero observar…"
+              placeholderTextColor={colors.subtle}
+              style={styles.reflectionInput}
+              textAlignVertical="top"
+              value={reflection}
+            />
+            <View style={styles.reflectionFooter}>
+              <Text style={styles.reflectionPrivacy}>
+                Se guarda cifrada solo en este dispositivo.
+              </Text>
+              <TouchableOpacity
+                disabled={
+                  savingReflection || reflection.trim() === savedReflection
+                }
+                onPress={handleSaveReflection}
+                style={[
+                  styles.reflectionButton,
+                  (savingReflection || reflection.trim() === savedReflection) &&
+                    styles.reflectionButtonDisabled,
+                ]}
+              >
+                {savingReflection ? (
+                  <ActivityIndicator color={colors.white} size="small" />
+                ) : (
+                  <Text style={styles.reflectionButtonText}>Guardar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+
           <View style={styles.reportRow}>
             <Text style={styles.reportHint}>
               ¿Algo de esta lectura te parece dañino o engañoso?
@@ -291,8 +449,75 @@ export default function ChineseHoroscope({ navigation, route }) {
               feature="chinese-daily-reading"
             />
           </View>
+
+          {!aiConsent ? (
+            <View style={styles.pausedCard}>
+              <Text style={styles.pausedText}>
+                Esta lectura ya estaba guardada. Las nuevas lecturas permanecen
+                pausadas hasta que vuelvas a dar permiso.
+              </Text>
+              <TouchableOpacity onPress={handleRequestConsent}>
+                <Text style={styles.pausedAction}>Reactivar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </>
       ) : null}
+
+      <View style={styles.historySection}>
+        <Text style={styles.eyebrow}>TUS ÚLTIMOS DÍAS</Text>
+        <Text style={styles.historyTitle}>Lecturas recientes</Text>
+        {historyEntries.length ? historyEntries.map(([dateKey, item]) => {
+          const expanded = expandedHistoryDate === dateKey;
+          return (
+            <View key={dateKey} style={styles.historyCard}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+                onPress={() => setExpandedHistoryDate(
+                  expanded ? '' : dateKey
+                )}
+                style={styles.historyHeader}
+              >
+                <View style={styles.historyHeaderCopy}>
+                  <Text style={styles.historyDate}>
+                    {formatChineseDateKey(dateKey)}
+                  </Text>
+                  <Text style={styles.historyHeadline} numberOfLines={2}>
+                    {item.reading.headline}
+                  </Text>
+                </View>
+                <AppIcon
+                  name={expanded ? 'chevronUp' : 'chevronDown'}
+                  size={18}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+              {expanded ? (
+                <View style={styles.historyBody}>
+                  <Text style={styles.historyText}>{item.reading.overview}</Text>
+                  <Text style={styles.historyQuestion}>
+                    {item.reading.reflectionQuestion}
+                  </Text>
+                  {item.reflection ? (
+                    <View style={styles.savedReflection}>
+                      <Text style={styles.savedReflectionLabel}>TU NOTA</Text>
+                      <Text style={styles.savedReflectionText}>
+                        {item.reflection}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          );
+        }) : (
+          <Text style={styles.historyEmpty}>
+            Cuando vuelvas en próximos días, aquí podrás releer hasta siete
+            lecturas recientes y las notas que decidas guardar.
+          </Text>
+        )}
+      </View>
 
       <View style={styles.safetyCard}>
         <AppIcon name="shield" size={18} color={colors.success} />
@@ -464,6 +689,18 @@ const createStyles = colors => StyleSheet.create({
   },
   errorText: { color: colors.ink, fontSize: 13, lineHeight: 19 },
   retryText: { color: colors.primary, fontWeight: '800', marginTop: spacing.md },
+  consentCard: {
+    alignItems: 'flex-start',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radii.lg,
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+    padding: spacing.lg,
+  },
+  consentCopy: { flex: 1, marginLeft: spacing.md },
+  consentTitle: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  consentText: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
+  consentAction: { color: colors.primary, fontSize: 12, fontWeight: '800', marginTop: spacing.md },
   dailyHero: {
     backgroundColor: colors.midnight,
     borderRadius: radii.lg,
@@ -485,6 +722,18 @@ const createStyles = colors => StyleSheet.create({
   },
   symbolicLabel: { color: colors.muted, fontSize: 8, fontWeight: '900' },
   symbolicValue: { color: colors.ink, fontSize: 12, fontWeight: '800', marginTop: 5, textTransform: 'capitalize' },
+  symbolicMethod: { color: colors.muted, fontSize: 9, lineHeight: 14, marginTop: spacing.md },
+  personalCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.primary,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    marginTop: spacing.lg,
+    padding: spacing.lg,
+  },
+  personalEyebrow: { ...typography.eyebrow, color: colors.primary },
+  personalTitle: { color: colors.ink, fontSize: 16, fontWeight: '800', marginTop: spacing.xs },
+  personalText: { color: colors.ink, fontSize: 13, lineHeight: 20, marginTop: spacing.sm },
   dailySection: { borderBottomColor: colors.line, borderBottomWidth: 1, paddingVertical: spacing.xl },
   dailySectionTitle: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   dailySectionText: { color: colors.ink, fontSize: 14, lineHeight: 22, marginTop: spacing.sm },
@@ -503,8 +752,74 @@ const createStyles = colors => StyleSheet.create({
   questionCard: { backgroundColor: colors.primarySoft, borderRadius: radii.lg, marginTop: spacing.lg, padding: spacing.lg },
   questionEyebrow: { ...typography.eyebrow, color: colors.primary },
   questionText: { color: colors.ink, fontSize: 17, fontWeight: '700', lineHeight: 24, marginTop: spacing.sm },
+  reflectionCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    marginTop: spacing.lg,
+    padding: spacing.lg,
+  },
+  reflectionTitle: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  reflectionIntro: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  reflectionInput: {
+    backgroundColor: colors.surfaceSoft,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    color: colors.ink,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: spacing.md,
+    minHeight: 88,
+    padding: spacing.md,
+  },
+  reflectionFooter: { alignItems: 'center', flexDirection: 'row', marginTop: spacing.md },
+  reflectionPrivacy: { color: colors.subtle, flex: 1, fontSize: 9, lineHeight: 13, marginRight: spacing.sm },
+  reflectionButton: {
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radii.pill,
+    justifyContent: 'center',
+    minHeight: 36,
+    minWidth: 84,
+    paddingHorizontal: spacing.md,
+  },
+  reflectionButtonDisabled: { opacity: 0.45 },
+  reflectionButtonText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   reportRow: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xl },
   reportHint: { color: colors.subtle, flex: 1, fontSize: 10, lineHeight: 15, marginRight: spacing.md },
+  pausedCard: {
+    alignItems: 'center',
+    backgroundColor: colors.warningSoft,
+    borderRadius: radii.md,
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+    padding: spacing.md,
+  },
+  pausedText: { color: colors.ink, flex: 1, fontSize: 10, lineHeight: 15, marginRight: spacing.md },
+  pausedAction: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+  historySection: { marginTop: spacing.xxxl },
+  historyTitle: { ...typography.sectionTitle, color: colors.ink, marginTop: spacing.xs },
+  historyCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    marginTop: spacing.md,
+    overflow: 'hidden',
+  },
+  historyHeader: { alignItems: 'center', flexDirection: 'row', padding: spacing.lg },
+  historyHeaderCopy: { flex: 1, marginRight: spacing.md },
+  historyDate: { color: colors.primary, fontSize: 10, fontWeight: '900', textTransform: 'uppercase' },
+  historyHeadline: { color: colors.ink, fontSize: 14, fontWeight: '800', lineHeight: 19, marginTop: 4 },
+  historyBody: { borderTopColor: colors.line, borderTopWidth: 1, padding: spacing.lg },
+  historyText: { color: colors.ink, fontSize: 12, lineHeight: 19 },
+  historyQuestion: { color: colors.primary, fontSize: 13, fontWeight: '700', lineHeight: 19, marginTop: spacing.md },
+  savedReflection: { backgroundColor: colors.primarySoft, borderRadius: radii.sm, marginTop: spacing.md, padding: spacing.md },
+  savedReflectionLabel: { ...typography.eyebrow, color: colors.primary },
+  savedReflectionText: { color: colors.ink, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  historyEmpty: { color: colors.muted, fontSize: 12, lineHeight: 19, marginTop: spacing.md },
   safetyCard: {
     alignItems: 'flex-start',
     borderColor: colors.line,

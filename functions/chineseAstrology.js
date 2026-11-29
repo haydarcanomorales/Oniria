@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const {Solar} = require("lunar-typescript");
 
 const CALCULATION_VERSION = "lunisolar_v1_8_7";
-const CONTENT_VERSION = "chinese_consultant_v1";
+const CONTENT_VERSION = "chinese_consultant_v2";
 
 const ANIMALS = [
   {id: "rat", han: "鼠", branch: "子", label: "Rata"},
@@ -409,11 +409,14 @@ function calculateNatalProfile(profileInput) {
     },
     elementBalance: buildElementBalance(pillars),
     completeness: time.known ? "four_pillars" : "three_pillars",
-    limitations: time.known ? [
-      "La carta usa la hora civil local indicada y no corrige el tiempo solar verdadero.",
-    ] : [
-      "Sin hora de nacimiento, el pilar de la hora queda sin calcular.",
-      "La carta usa tres pilares y evita completar el cuarto con una hora supuesta.",
+    limitations: [
+      ...(time.known ? [
+        "La carta usa la hora civil del lugar de nacimiento y no corrige el tiempo solar verdadero.",
+      ] : [
+        "Sin hora de nacimiento, el pilar de la hora queda sin calcular.",
+        "La carta usa tres pilares y evita completar el cuarto con una hora supuesta.",
+      ]),
+      "No se ajusta la zona geográfica. Si el nacimiento ocurrió muy cerca de Li Chun o de otro cambio de término solar, el resultado puede variar según la escuela y el lugar.",
     ],
   };
 }
@@ -468,6 +471,7 @@ function calculateDailyContext(dateKey, animalId) {
     symbolism: {
       color: element.color,
       focus: element.focus,
+      method: "editorial_reflection",
       number: symbolicNumber,
     },
   };

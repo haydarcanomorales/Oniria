@@ -18,6 +18,10 @@ const getChineseDailyReadingCallable = createProtectedCallable(
   'getChineseDailyReading',
   { timeout: 120000 }
 );
+const deleteChineseHoroscopeDataCallable = createProtectedCallable(
+  'deleteChineseHoroscopeData',
+  { timeout: 30000 }
+);
 
 const createEmptyState = () => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
@@ -71,7 +75,6 @@ export const createChineseNatalReading = async profile => {
   const result = await getChineseNatalReadingCallable({
     birthDate: profile.birthDate,
     birthTime: profile.birthTime || '',
-    birthTimezone: profile.birthTimezone || '',
     yearBoundary: profile.yearBoundary || 'lunar_new_year',
   });
   const data = result.data;
@@ -94,7 +97,6 @@ export const createChineseNatalReading = async profile => {
       birthDate: profile.birthDate,
       birthTime: profile.birthTime || '',
       birthTimeKnown: Boolean(profile.birthTime),
-      birthTimezone: profile.birthTimezone || '',
       yearBoundary: profile.yearBoundary || 'lunar_new_year',
     },
     natal,
@@ -153,6 +155,34 @@ export const loadOrCreateChineseDailyReading = async ({
 
 export const clearChineseHoroscopeState = async () =>
   saveState(createEmptyState());
+
+export const deleteChineseHoroscopeData = async () => {
+  await deleteChineseHoroscopeDataCallable({});
+  return clearChineseHoroscopeState();
+};
+
+export const saveChineseDailyReflection = async (date, reflection) => {
+  const state = await loadChineseHoroscopeState();
+  const daily = state.dailyByDate?.[date];
+  if (!daily?.context || !daily?.reading) {
+    throw new Error('No existe una lectura para guardar esta reflexión.');
+  }
+
+  const nextDaily = {
+    ...daily,
+    reflection: String(reflection || '').trim().slice(0, 600),
+    reflectionUpdatedAt: Date.now(),
+  };
+  const nextState = await saveState({
+    ...state,
+    dailyByDate: {
+      ...state.dailyByDate,
+      [date]: nextDaily,
+    },
+  });
+
+  return { daily: nextDaily, state: nextState };
+};
 
 export const subscribeToChineseHoroscope = listener =>
   DeviceEventEmitter.addListener(CHINESE_HOROSCOPE_CHANGED_EVENT, listener);

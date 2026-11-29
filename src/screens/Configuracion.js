@@ -14,6 +14,10 @@ import {
 import AppIcon from '../components/AppIcon';
 import { GlobalContext } from '../GlobalContext';
 import {
+  deleteChineseHoroscopeData,
+  loadChineseHoroscopeState,
+} from '../services/chineseHoroscopeRepository';
+import {
   hasAcceptedAiPrivacyNotice,
   hasAcceptedChineseHoroscopeAiPrivacyNotice,
   hasAcceptedMonthlyAnalysisPrivacyNotice,
@@ -82,6 +86,7 @@ export default function Configuracion({
   const [chineseHoroscopeConsent, setChineseHoroscopeConsent] = useState(false);
   const [monthlyConsent, setMonthlyConsent] = useState(false);
   const [telemetryConsent, setTelemetryConsentState] = useState(false);
+  const [hasChineseProfile, setHasChineseProfile] = useState(false);
   const [busyAction, setBusyAction] = useState('');
 
   const loadConsentState = async () => {
@@ -90,17 +95,20 @@ export default function Configuracion({
       hasChineseConsent,
       hasMonthlyConsent,
       hasTelemetryConsent,
+      chineseState,
     ] = await Promise.all([
       hasAcceptedAiPrivacyNotice(),
       hasAcceptedChineseHoroscopeAiPrivacyNotice(),
       hasAcceptedMonthlyAnalysisPrivacyNotice(),
       getTelemetryConsent(),
+      loadChineseHoroscopeState(),
     ]);
 
     setAiConsent(hasAiConsent);
     setChineseHoroscopeConsent(hasChineseConsent);
     setMonthlyConsent(hasMonthlyConsent);
     setTelemetryConsentState(hasTelemetryConsent === true);
+    setHasChineseProfile(Boolean(chineseState?.natal?.chart));
   };
 
   useEffect(() => {
@@ -415,6 +423,7 @@ export default function Configuracion({
               if (chineseHoroscopeReminder?.enabled) {
                 await chineseHoroscopeReminder.setEnabled(false);
               }
+              await deleteChineseHoroscopeData();
               await Promise.all([
                 clearCurrentUserLocalData(),
                 resetTelemetryConsent(),
@@ -424,10 +433,44 @@ export default function Configuracion({
               setChineseHoroscopeConsent(false);
               setMonthlyConsent(false);
               setTelemetryConsentState(false);
+              setHasChineseProfile(false);
               Alert.alert('Todo se ha borrado', 'Tus datos se han eliminado.');
             } catch (error) {
               console.error('Error borrando datos locales:', error);
               Alert.alert('No pudimos borrar todos los datos', 'Inténtalo de nuevo.');
+            } finally {
+              setBusyAction('');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeleteChineseHoroscope = () => {
+    if (busyAction || !hasChineseProfile) return;
+    Alert.alert(
+      '¿Eliminar tu carta china?',
+      'Se borrarán el perfil natal, la lectura general, el historial diario y tus notas de este teléfono. También se eliminará la lectura natal asociada a tu cuenta en el servidor.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar carta',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setBusyAction('deleteChineseHoroscope');
+              if (chineseHoroscopeReminder?.enabled) {
+                await chineseHoroscopeReminder.setEnabled(false);
+              }
+              await deleteChineseHoroscopeData();
+              await revokeChineseHoroscopeAiPrivacyNotice();
+              setChineseHoroscopeConsent(false);
+              setHasChineseProfile(false);
+              Alert.alert('Carta eliminada', 'Tus datos del horóscopo chino se han borrado.');
+            } catch (error) {
+              console.error('Error eliminando la carta china:', error);
+              Alert.alert('No pudimos eliminar la carta', 'Inténtalo de nuevo.');
             } finally {
               setBusyAction('');
             }
@@ -500,7 +543,9 @@ export default function Configuracion({
     : dreamReminders?.enabled
       ? `2 por semana · a las ${dreamReminders.reminderTimeLabel}`
       : 'Desactivados';
-  const chineseReminderMeta = chineseHoroscopeReminder?.loading
+  const chineseReminderMeta = !hasChineseProfile
+    ? 'Crea primero tu carta'
+    : chineseHoroscopeReminder?.loading
     ? 'Comprobando...'
     : chineseHoroscopeReminder?.enabled
       ? `Cada día · ${chineseHoroscopeReminder.reminderTimeLabel}`
@@ -806,6 +851,7 @@ export default function Configuracion({
           <Switch
             accessibilityLabel="Recibir un recordatorio diario del horóscopo chino"
             disabled={
+              !hasChineseProfile ||
               busyAction === 'chineseNotifications' ||
               chineseHoroscopeReminder?.loading
             }
@@ -829,6 +875,7 @@ export default function Configuracion({
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 disabled={
+                  !hasChineseProfile ||
                   busyAction === 'chineseReminderTime' ||
                   chineseHoroscopeReminder?.loading
                 }
@@ -837,6 +884,7 @@ export default function Configuracion({
                 style={[
                   styles.reminderTimeOption,
                   selected && styles.reminderTimeOptionSelected,
+                  !hasChineseProfile && styles.reminderTimeOptionDisabled,
                 ]}
               >
                 <Text
@@ -851,6 +899,22 @@ export default function Configuracion({
             );
           })}
         </View>
+        {hasChineseProfile ? (
+          <TouchableOpacity
+            disabled={busyAction === 'deleteChineseHoroscope'}
+            onPress={handleDeleteChineseHoroscope}
+            style={styles.deleteChineseButton}
+          >
+            {busyAction === 'deleteChineseHoroscope' ? (
+              <ActivityIndicator color={colors.danger} size="small" />
+            ) : (
+              <>
+                <AppIcon name="trash" size={16} color={colors.danger} />
+                <Text style={styles.deleteChineseText}>Eliminar mi carta china</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       <View style={styles.section}>
@@ -1105,6 +1169,20 @@ const createStyles = colors => StyleSheet.create({
   reminderTimeOptionTextSelected: {
     color: colors.primary,
     fontWeight: '800',
+  },
+  reminderTimeOptionDisabled: { opacity: 0.45 },
+  deleteChineseButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  deleteChineseText: {
+    color: colors.danger,
+    fontSize: 12,
+    fontWeight: '800',
+    marginLeft: spacing.sm,
   },
   syncErrorText: {
     color: colors.warning,

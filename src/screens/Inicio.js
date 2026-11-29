@@ -117,8 +117,7 @@ export default function Inicio({ navigation }) {
   };
 
   const openChineseHoroscope = () => {
-    trackProductEvent('chinese_horoscope_opened', { source: 'home' });
-    navigation.navigate('HoroscopoChino');
+    navigation.navigate('HoroscopoChino', { source: 'home' });
   };
 
   if (loading) {

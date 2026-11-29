@@ -13,9 +13,10 @@ import {
 } from 'react-native';
 import AppIcon from '../components/AppIcon';
 import {
-  acceptChineseHoroscopeAiPrivacyNotice,
-  hasAcceptedChineseHoroscopeAiPrivacyNotice,
-} from '../services/privacyRepository';
+  birthDateInputToIso,
+  formatBirthDateInput,
+} from '../domain/chineseHoroscope';
+import { requestChineseHoroscopeAiConsent } from '../services/chineseHoroscopeConsent';
 import {
   createChineseNatalReading,
   loadChineseHoroscopeState,
@@ -37,30 +38,6 @@ const YEAR_BOUNDARIES = [
   },
 ];
 
-const getDefaultTimezone = () => {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid';
-  } catch (error) {
-    return 'Europe/Madrid';
-  }
-};
-
-const isValidDate = value => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  const today = new Date();
-
-  return year >= 1900 &&
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day &&
-    date.getTime() <= today.getTime();
-};
-
 const getErrorMessage = error => {
   const details = error?.details || error?.customData?.details || {};
   if (details.reason === 'chinese-natal-daily-limit') {
@@ -75,51 +52,25 @@ const getErrorMessage = error => {
   return 'No se pudo crear la carta ahora. Comprueba tu conexión e inténtalo de nuevo.';
 };
 
-const requestPrivacyConsent = async () => {
-  if (await hasAcceptedChineseHoroscopeAiPrivacyNotice()) return true;
-
-  return new Promise(resolve => {
-    Alert.alert(
-      'Privacidad de tu carta china',
-      'Tu fecha, la hora si la conoces y la convención elegida se enviarán a nuestro servidor para calcular la carta. El proveedor de IA recibirá solo la carta derivada, no tu fecha ni tu hora. En este teléfono se guardarán cifradas. La lectura es cultural y simbólica, no una predicción.',
-      [
-        { text: 'Cancelar', style: 'cancel', onPress: () => resolve(false) },
-        {
-          text: 'Aceptar y continuar',
-          onPress: async () => {
-            try {
-              await acceptChineseHoroscopeAiPrivacyNotice();
-              resolve(true);
-            } catch (error) {
-              resolve(false);
-            }
-          },
-        },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) }
-    );
-  });
-};
-
 export default function ChineseHoroscopeSetup({ navigation }) {
   const { colors } = useAppTheme();
   const styles = useThemeStyles(createStyles);
   const [birthDate, setBirthDate] = useState('');
   const [birthTime, setBirthTime] = useState('');
   const [birthTimeKnown, setBirthTimeKnown] = useState(false);
-  const [birthTimezone, setBirthTimezone] = useState(getDefaultTimezone());
   const [yearBoundary, setYearBoundary] = useState('lunar_new_year');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [hasExistingProfile, setHasExistingProfile] = useState(false);
 
   useEffect(() => {
     loadChineseHoroscopeState()
       .then(state => {
         if (!state.profile) return;
-        setBirthDate(state.profile.birthDate || '');
+        setHasExistingProfile(true);
+        setBirthDate(formatBirthDateInput(state.profile.birthDate || ''));
         setBirthTime(state.profile.birthTime || '');
         setBirthTimeKnown(Boolean(state.profile.birthTime));
-        setBirthTimezone(state.profile.birthTimezone || getDefaultTimezone());
         setYearBoundary(state.profile.yearBoundary || 'lunar_new_year');
       })
       .catch(error => {
@@ -129,10 +80,11 @@ export default function ChineseHoroscopeSetup({ navigation }) {
   }, []);
 
   const handleSubmit = async () => {
-    if (!isValidDate(birthDate)) {
+    const birthDateIso = birthDateInputToIso(birthDate);
+    if (!birthDateIso) {
       Alert.alert(
         'Revisa la fecha',
-        'Escríbela como AAAA-MM-DD, por ejemplo 1990-06-15.'
+        'Escríbela como DD/MM/AAAA, por ejemplo 15/06/1990.'
       );
       return;
     }
@@ -144,15 +96,14 @@ export default function ChineseHoroscopeSetup({ navigation }) {
       return;
     }
 
-    const accepted = await requestPrivacyConsent();
+    const accepted = await requestChineseHoroscopeAiConsent();
     if (!accepted) return;
 
     setSubmitting(true);
     try {
       const { natal } = await createChineseNatalReading({
-        birthDate,
+        birthDate: birthDateIso,
         birthTime: birthTimeKnown ? birthTime : '',
-        birthTimezone,
         yearBoundary,
       });
       trackProductEvent('chinese_profile_saved', {
@@ -164,7 +115,9 @@ export default function ChineseHoroscopeSetup({ navigation }) {
         animalId: natal.chart.primary.animalId,
         completeness: natal.chart.completeness,
       });
-      navigation.replace('LecturaHoroscopoChino');
+      navigation.replace('LecturaHoroscopoChino', {
+        showReminderPrompt: !hasExistingProfile,
+      });
     } catch (error) {
       console.error('Error creando el perfil de horóscopo chino:', error);
       Alert.alert('Carta no disponible', getErrorMessage(error));
@@ -192,7 +145,11 @@ export default function ChineseHoroscopeSetup({ navigation }) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.eyebrow}>TU MAPA SIMBÓLICO</Text>
-        <Text style={styles.title}>Crea tu perfil de horóscopo chino</Text>
+        <Text style={styles.title}>
+          {hasExistingProfile
+            ? 'Actualiza tu perfil de horóscopo chino'
+            : 'Crea tu perfil de horóscopo chino'}
+        </Text>
         <Text style={styles.intro}>
           La fecha permite calcular el signo, el elemento y tres pilares. Si
           conoces la hora, añadiremos el cuarto sin hacer suposiciones.
@@ -205,8 +162,8 @@ export default function ChineseHoroscopeSetup({ navigation }) {
             autoCapitalize="none"
             keyboardType="numbers-and-punctuation"
             maxLength={10}
-            onChangeText={setBirthDate}
-            placeholder="AAAA-MM-DD"
+            onChangeText={value => setBirthDate(formatBirthDateInput(value))}
+            placeholder="DD/MM/AAAA"
             placeholderTextColor={colors.subtle}
             style={styles.input}
             value={birthDate}
@@ -266,7 +223,8 @@ export default function ChineseHoroscopeSetup({ navigation }) {
                 value={birthTime}
               />
               <Text style={styles.hint}>
-                Usaremos la hora civil local. Zona detectada: {birthTimezone}.
+                Escribe la hora que marcaba el reloj en el lugar de nacimiento.
+                No aplicamos corrección geográfica ni de tiempo solar.
               </Text>
             </>
           ) : (
@@ -323,7 +281,9 @@ export default function ChineseHoroscopeSetup({ navigation }) {
             <ActivityIndicator color="#172033" size="small" />
           ) : (
             <>
-              <Text style={styles.primaryButtonText}>Crear mi carta</Text>
+              <Text style={styles.primaryButtonText}>
+                {hasExistingProfile ? 'Actualizar mi carta' : 'Crear mi carta'}
+              </Text>
               <AppIcon name="arrowRight" size={18} color="#172033" />
             </>
           )}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,11 +27,17 @@ function ReadingBlock({ title, children }) {
   );
 }
 
-export default function ChineseNatalReading({ navigation }) {
+export default function ChineseNatalReading({
+  navigation,
+  route,
+  chineseHoroscopeReminder,
+}) {
   const { colors } = useAppTheme();
   const styles = useThemeStyles(createStyles);
   const [state, setState] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [reminderPromptDismissed, setReminderPromptDismissed] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -72,6 +79,10 @@ export default function ChineseNatalReading({ navigation }) {
 
   const { chart, reading } = natal;
   const pillars = Object.values(chart.pillars).filter(Boolean);
+  const limitations = Array.from(new Set([
+    ...(chart.limitations || []),
+    'No se ajusta la zona geográfica. Si el nacimiento ocurrió muy cerca de Li Chun o de otro cambio de término solar, el resultado puede variar según la escuela y el lugar.',
+  ]));
   const boundaryLabel = chart.convention.selectedYearBoundary === 'li_chun'
     ? 'Li Chun'
     : 'Año Nuevo lunar';
@@ -79,6 +90,35 @@ export default function ChineseNatalReading({ navigation }) {
     reading,
     chart.primary.label
   );
+  const showReminderPrompt = Boolean(
+    route.params?.showReminderPrompt &&
+    !reminderPromptDismissed &&
+    !chineseHoroscopeReminder?.enabled
+  );
+
+  const handleEnableReminder = async () => {
+    if (!chineseHoroscopeReminder?.setEnabled || reminderBusy) return;
+    setReminderBusy(true);
+    try {
+      const status = await chineseHoroscopeReminder.setEnabled(true);
+      if (status.enabled) {
+        setReminderPromptDismissed(true);
+        Alert.alert(
+          'Recordatorio activado',
+          `Te avisaremos cada día a las ${status.reminderTimeLabel}. Puedes cambiarlo en Ajustes.`
+        );
+      } else {
+        Alert.alert(
+          'Las notificaciones están desactivadas',
+          'Puedes permitirlas desde los ajustes del teléfono y activarlas después en Lunentra.'
+        );
+      }
+    } catch (error) {
+      Alert.alert('No pudimos activar el recordatorio', 'Inténtalo desde Ajustes.');
+    } finally {
+      setReminderBusy(false);
+    }
+  };
 
   return (
     <ScrollView
@@ -97,6 +137,41 @@ export default function ChineseNatalReading({ navigation }) {
           {chart.dayMaster.polarity}
         </Text>
       </View>
+
+      {showReminderPrompt ? (
+        <View style={styles.reminderCard}>
+          <View style={styles.reminderIcon}>
+            <AppIcon name="calendar" size={20} color={colors.primary} />
+          </View>
+          <View style={styles.reminderCopy}>
+            <Text style={styles.reminderTitle}>Vuelve a tu lectura diaria</Text>
+            <Text style={styles.reminderText}>
+              Si quieres, podemos avisarte cada día a las{' '}
+              {chineseHoroscopeReminder?.reminderTimeLabel || '08:00'}. El aviso
+              es local y no contiene datos natales.
+            </Text>
+            <View style={styles.reminderActions}>
+              <TouchableOpacity
+                disabled={reminderBusy}
+                onPress={() => setReminderPromptDismissed(true)}
+              >
+                <Text style={styles.reminderSecondary}>Ahora no</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={reminderBusy}
+                onPress={handleEnableReminder}
+                style={styles.reminderPrimary}
+              >
+                {reminderBusy ? (
+                  <ActivityIndicator color={colors.white} size="small" />
+                ) : (
+                  <Text style={styles.reminderPrimaryText}>Activar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      ) : null}
 
       {chart.alternatives.boundaryChangesResult ? (
         <View style={styles.boundaryNote}>
@@ -209,7 +284,7 @@ export default function ChineseNatalReading({ navigation }) {
         <View style={styles.methodCopy}>
           <Text style={styles.methodTitle}>Cómo se construyó</Text>
           <Text style={styles.methodText}>{reading.methodNote}</Text>
-          {chart.limitations.map(item => (
+          {limitations.map(item => (
             <Text key={item} style={styles.methodText}>• {item}</Text>
           ))}
         </View>
@@ -309,6 +384,39 @@ const createStyles = colors => StyleSheet.create({
     marginTop: spacing.lg,
     padding: spacing.lg,
   },
+  reminderCard: {
+    alignItems: 'flex-start',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radii.lg,
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+    padding: spacing.lg,
+  },
+  reminderIcon: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    height: 40,
+    justifyContent: 'center',
+    marginRight: spacing.md,
+    width: 40,
+  },
+  reminderCopy: { flex: 1 },
+  reminderTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  reminderText: { color: colors.muted, fontSize: 11, lineHeight: 17, marginTop: 4 },
+  reminderActions: { alignItems: 'center', flexDirection: 'row', justifyContent: 'flex-end', marginTop: spacing.md },
+  reminderSecondary: { color: colors.muted, fontSize: 11, fontWeight: '800', padding: spacing.sm },
+  reminderPrimary: {
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radii.pill,
+    justifyContent: 'center',
+    marginLeft: spacing.sm,
+    minHeight: 36,
+    minWidth: 82,
+    paddingHorizontal: spacing.md,
+  },
+  reminderPrimaryText: { color: colors.white, fontSize: 11, fontWeight: '800' },
   boundaryNoteText: {
     color: colors.ink,
     flex: 1,

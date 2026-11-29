@@ -18,6 +18,7 @@ assert.equal(horseChart.primary.polarity, "yang");
 assert.equal(horseChart.pillars.year.value, "庚午");
 assert.equal(horseChart.pillars.time.value, "癸巳");
 assert.equal(horseChart.completeness, "four_pillars");
+assert.equal(horseChart.limitations.length, 2);
 assert.equal(
     horseChart.elementBalance.reduce((sum, item) => sum + item.count, 0),
     8,
@@ -39,6 +40,7 @@ assert.equal(liChunBoundaryChart.primary.animalId, "dragon");
 assert.equal(lunarBoundaryChart.alternatives.boundaryChangesResult, true);
 assert.equal(lunarBoundaryChart.pillars.time, null);
 assert.equal(lunarBoundaryChart.completeness, "three_pillars");
+assert.equal(lunarBoundaryChart.limitations.length, 3);
 
 const dailyRat = calculateDailyContext("2026-11-28", "rat");
 assert.equal(dailyRat.day.pillar, "丙午");
@@ -46,6 +48,7 @@ assert.equal(dailyRat.day.animalId, "horse");
 assert.equal(dailyRat.relation.id, "clash");
 assert.equal(dailyRat.symbolism.number >= 1, true);
 assert.equal(dailyRat.symbolism.number <= 9, true);
+assert.equal(dailyRat.symbolism.method, "editorial_reflection");
 
 const natalFallback = buildNatalFallback(horseChart);
 assert.equal(natalFallback.strengths.length, 3);
