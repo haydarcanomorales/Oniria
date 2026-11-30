@@ -21,6 +21,7 @@ import {
   createChineseNatalReading,
   loadChineseHoroscopeState,
 } from '../services/chineseHoroscopeRepository';
+import { loadNumerologyState } from '../services/numerologyRepository';
 import { trackProductEvent } from '../services/productAnalytics';
 import { radii, screenPadding, spacing, typography } from '../theme/tokens';
 import { useAppTheme, useThemeStyles } from '../theme/ThemeContext';
@@ -28,13 +29,13 @@ import { useAppTheme, useThemeStyles } from '../theme/ThemeContext';
 const YEAR_BOUNDARIES = [
   {
     id: 'lunar_new_year',
-    title: 'Año Nuevo lunar',
-    text: 'La convención popular para identificar tu animal principal.',
+    title: 'Año Nuevo lunar · signo popular',
+    text: 'Es como cambiar de año el día de la gran celebración china. Es la opción habitual cuando alguien pregunta cuál es su animal chino.',
   },
   {
     id: 'li_chun',
-    title: 'Li Chun',
-    text: 'La convención usada para el pilar anual de la carta BaZi.',
+    title: 'Li Chun · opción BaZi',
+    text: 'Es como cambiar de curso al comenzar la primavera china, normalmente cerca del 4 de febrero. Hace que el signo principal siga el calendario de la carta BaZi.',
   },
 ];
 
@@ -64,14 +65,19 @@ export default function ChineseHoroscopeSetup({ navigation }) {
   const [hasExistingProfile, setHasExistingProfile] = useState(false);
 
   useEffect(() => {
-    loadChineseHoroscopeState()
-      .then(state => {
-        if (!state.profile) return;
-        setHasExistingProfile(true);
-        setBirthDate(formatBirthDateInput(state.profile.birthDate || ''));
-        setBirthTime(state.profile.birthTime || '');
-        setBirthTimeKnown(Boolean(state.profile.birthTime));
-        setYearBoundary(state.profile.yearBoundary || 'lunar_new_year');
+    Promise.all([loadChineseHoroscopeState(), loadNumerologyState()])
+      .then(([state, numerologyState]) => {
+        if (state.profile) {
+          setHasExistingProfile(true);
+          setBirthDate(formatBirthDateInput(state.profile.birthDate || ''));
+          setBirthTime(state.profile.birthTime || '');
+          setBirthTimeKnown(Boolean(state.profile.birthTime));
+          setYearBoundary(state.profile.yearBoundary || 'lunar_new_year');
+          return;
+        }
+        if (numerologyState.profile?.birthDate) {
+          setBirthDate(formatBirthDateInput(numerologyState.profile.birthDate));
+        }
       })
       .catch(error => {
         console.error('Error cargando el perfil de horóscopo chino:', error);
@@ -235,10 +241,12 @@ export default function ChineseHoroscopeSetup({ navigation }) {
         </View>
 
         <View style={styles.boundarySection}>
-          <Text style={styles.sectionTitle}>Convención para tu animal principal</Text>
+          <Text style={styles.sectionTitle}>
+            ¿Cuándo quieres que cambie tu signo principal?
+          </Text>
           <Text style={styles.sectionIntro}>
-            Verás las dos si producen resultados distintos. Puedes cambiarla
-            después sin perder transparencia sobre el cálculo.
+            Esta elección solo suele cambiar el resultado si naciste entre
+            finales de enero y comienzos de febrero. Puedes cambiarla después.
           </Text>
           {YEAR_BOUNDARIES.map(option => {
             const selected = yearBoundary === option.id;
@@ -260,6 +268,11 @@ export default function ChineseHoroscopeSetup({ navigation }) {
               </TouchableOpacity>
             );
           })}
+          <Text style={styles.boundaryHelp}>
+            Los pilares BaZi siempre usan Li Chun. Aquí eliges qué signo y
+            elemento mostramos como principales; si las dos opciones dan un
+            resultado distinto, conservaremos ambos para que puedas verlo.
+          </Text>
         </View>
 
         <View style={styles.privacyCard}>
@@ -400,6 +413,12 @@ const createStyles = colors => StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     marginTop: 3,
+  },
+  boundaryHelp: {
+    color: colors.muted,
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: spacing.md,
   },
   privacyCard: {
     alignItems: 'flex-start',

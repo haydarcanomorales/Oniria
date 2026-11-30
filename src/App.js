@@ -30,6 +30,7 @@ import {
 } from './firebase/appCheck';
 import { useDreamReminders } from './reminders/useDreamReminders';
 import { useChineseHoroscopeReminder } from './reminders/useChineseHoroscopeReminder';
+import { useNumerologyReminder } from './reminders/useNumerologyReminder';
 
 const SPLASH_ICON = require('../assets/splash-icon-light.png');
 
@@ -168,6 +169,7 @@ function AppContent() {
   const subscription = useSubscriptionState(user);
   const dreamReminders = useDreamReminders(user);
   const chineseHoroscopeReminder = useChineseHoroscopeReminder(user);
+  const numerologyReminder = useNumerologyReminder(user);
   const { colors, isDark, isReady } = useAppTheme();
 
   useEffect(() => {
@@ -277,6 +279,7 @@ function AppContent() {
                   showInfoInterpretation={showInfoInterpretation}
                   dreamReminders={dreamReminders}
                   chineseHoroscopeReminder={chineseHoroscopeReminder}
+                  numerologyReminder={numerologyReminder}
                   deleteAccount={deleteAccount}
                 />
 

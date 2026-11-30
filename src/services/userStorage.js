@@ -19,6 +19,9 @@ export const USER_STORAGE_KEYS = {
   chineseHoroscopeReminderState: uid =>
     `chineseHoroscopeReminderState_${uid}`,
   chineseHoroscopeAiConsent: uid => `chineseHoroscopeAiConsent_${uid}`,
+  numerology: uid => `numerology_${uid}`,
+  numerologyReminderState: uid => `numerologyReminderState_${uid}`,
+  numerologyAiConsent: uid => `numerologyAiConsent_${uid}`,
   monthlyAnalysisPrivacyConsent: uid => `monthlyAnalysisPrivacyConsent_${uid}`,
   aiPrivacyConsent: uid => `aiPrivacyConsent_${uid}`,
 };
@@ -258,7 +261,9 @@ const mergeStoredValue = (keyName, sourceValue, targetValue) => {
 
   if (
     keyName === 'chineseHoroscope' ||
-    keyName === 'chineseHoroscopeReminderState'
+    keyName === 'chineseHoroscopeReminderState' ||
+    keyName === 'numerology' ||
+    keyName === 'numerologyReminderState'
   ) {
     return JSON.stringify(pickNewestRecord(sourceJson, targetJson));
   }

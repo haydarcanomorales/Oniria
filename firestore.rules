@@ -330,6 +330,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /privateNumerologyReadings/{userId} {
+      allow read, write: if false;
+    }
+
     match /privateEntitlements/{userId} {
       allow read, write: if false;
     }

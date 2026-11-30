@@ -9,6 +9,7 @@ const crypto = require("crypto");
 const {
   obtenerLecturaDiariaChina,
   obtenerLecturaNatalChina,
+  obtenerLecturaNumerologica,
   obtenerEmocionesDesdeContexto,
   obtenerInterpretacionSueno,
   obtenerPatronEmocional,
@@ -25,6 +26,12 @@ const {
   calculateNatalProfile,
   parseDateParts,
 } = require("./chineseAstrology");
+const {
+  CALCULATION_VERSION: NUMEROLOGY_CALCULATION_VERSION,
+  CONTENT_VERSION: NUMEROLOGY_CONTENT_VERSION,
+  buildNumerologyFallback,
+  sanitizeNumerologyChart,
+} = require("./numerology");
 
 const REGION = "europe-west1";
 const PROJECT_ID = "post-it-72f0b";
@@ -57,6 +64,11 @@ const PRODUCT_EVENT_NAMES = new Set([
   "chinese_horoscope_opened",
   "chinese_natal_completed",
   "chinese_profile_saved",
+  "numerology_opened",
+  "numerology_profile_saved",
+  "numerology_reading_completed",
+  "numerology_daily_opened",
+  "numerology_reflection_saved",
   "dream_interpretation_completed",
   "guest_demo_completed",
   "home_primary_cta_clicked",
@@ -93,6 +105,9 @@ const PRODUCT_EVENT_PROPERTY_NAMES = new Set([
   "completeness",
   "date",
   "yearBoundary",
+  "hasPreferredName",
+  "lifePath",
+  "readingSource",
 ]);
 const PRODUCT_EVENT_HOURLY_LIMIT = 120;
 const AI_CONTENT_REPORT_FEATURES = new Set([
@@ -101,6 +116,7 @@ const AI_CONTENT_REPORT_FEATURES = new Set([
   "dream-follow-up",
   "dream-interpretation",
   "monthly-analysis",
+  "numerology-reading",
   "saved-dream-interpretation",
 ]);
 const AI_CONTENT_REPORT_REASONS = new Set([
@@ -110,6 +126,7 @@ const AI_CONTENT_REPORT_REASONS = new Set([
 const AI_CONTENT_REPORT_DAILY_LIMIT = 10;
 const CHINESE_DAILY_CACHE_RETENTION_DAYS = 45;
 const CHINESE_FALLBACK_RETRY_MS = 6 * 60 * 60 * 1000;
+const NUMEROLOGY_FALLBACK_RETRY_MS = 6 * 60 * 60 * 1000;
 const openaiApiKey = defineSecret("OPENAI_API_KEY");
 const revenueCatRestApiKey = defineSecret("REVENUECAT_REST_API_KEY");
 const revenueCatWebhookAuth = defineSecret("REVENUECAT_WEBHOOK_AUTH");
@@ -365,6 +382,7 @@ async function deletePrivateUserState(uid) {
   await Promise.all([
     getAiUsageRef(uid).delete(),
     getChineseNatalReadingRef(uid).delete(),
+    getNumerologyReadingRef(uid).delete(),
     getPrivateEntitlementRef(uid).delete(),
     admin.firestore().recursiveDelete(productEventRateRef),
     admin.firestore().recursiveDelete(aiContentReportRateRef),
@@ -441,6 +459,11 @@ const getChineseDailyReadingRef = (dateKey) =>
   admin.firestore()
       .collection("privateChineseDailyReadings")
       .doc(dateKey);
+
+const getNumerologyReadingRef = (uid) =>
+  admin.firestore()
+      .collection("privateNumerologyReadings")
+      .doc(uid);
 
 const getPrivateEntitlementRef = (uid) =>
   admin.firestore()
@@ -1888,6 +1911,97 @@ async function getOrGenerateChineseDailyReading({
   return {...payload, cached: false};
 }
 
+function getNumerologyChartHash(chart) {
+  return crypto.createHash("sha256")
+      .update(JSON.stringify(chart))
+      .digest("hex");
+}
+
+async function claimNumerologyGeneration(uid) {
+  const usageRef = getAiUsageRef(uid);
+  const dayKey = getUtcDateKey();
+
+  await admin.firestore().runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(usageRef);
+    const usage = snapshot.exists ? snapshot.data() : {};
+    const count = usage.numerologyDayKey === dayKey ?
+      getCount(usage.numerologyGenerationCount) : 0;
+
+    if (count >= 3) {
+      createResourceExhaustedError(
+          "Has actualizado tu lectura varias veces hoy. Inténtalo mañana.",
+          {reason: "numerology-daily-limit"},
+      );
+    }
+
+    transaction.set(usageRef, {
+      numerologyDayKey: dayKey,
+      numerologyGenerationCount: count + 1,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, {merge: true});
+  });
+}
+
+async function getOrGenerateNumerologyReading({apiKey, chart, uid}) {
+  const cacheRef = getNumerologyReadingRef(uid);
+  const cacheSnapshot = await cacheRef.get();
+  const cache = cacheSnapshot.exists ? cacheSnapshot.data() : {};
+  const chartHash = getNumerologyChartHash(chart);
+
+  if (
+    cache.chartHash === chartHash &&
+    cache.contentVersion === NUMEROLOGY_CONTENT_VERSION &&
+    cache.reading &&
+    (
+      cache.source === "generated" ||
+      Date.now() - getCount(cache.generatedAtMillis) <
+        NUMEROLOGY_FALLBACK_RETRY_MS
+    )
+  ) {
+    return {
+      reading: cache.reading,
+      source: cache.source || "generated",
+      generatedAtMillis: getCount(cache.generatedAtMillis),
+      cached: true,
+    };
+  }
+
+  await claimNumerologyGeneration(uid);
+  const fallbackReading = buildNumerologyFallback(chart);
+  let reading = fallbackReading;
+  let source = "curated_fallback";
+
+  try {
+    reading = await obtenerLecturaNumerologica(
+        apiKey,
+        chart,
+        fallbackReading,
+        createOpenAiUsageRecorder(uid, "numerologyReading"),
+    );
+    source = "generated";
+  } catch (error) {
+    console.error(
+        "Error generando la lectura numerológica; se usa respaldo:",
+        error,
+    );
+  }
+
+  const generatedAtMillis = Date.now();
+  await cacheRef.set({
+    calculationVersion: NUMEROLOGY_CALCULATION_VERSION,
+    chartHash,
+    contentVersion: NUMEROLOGY_CONTENT_VERSION,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    generatedAtMillis,
+    reading,
+    source,
+    uid,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  return {reading, source, generatedAtMillis, cached: false};
+}
+
 async function removeExpiredChineseDailyReadings() {
   const cutoffKey = getUtcDateKey(-CHINESE_DAILY_CACHE_RETENTION_DAYS);
   const snapshot = await admin.firestore()
@@ -2732,6 +2846,65 @@ exports.getChineseDailyReading = aiFunction(async (
     generatedAt: result.generatedAtMillis || Date.now(),
   };
 });
+
+exports.getNumerologyReading = aiFunction(async (
+    data,
+    apiKey,
+    uid,
+) => {
+  let chart;
+  try {
+    chart = sanitizeNumerologyChart(data?.chart);
+  } catch (error) {
+    console.error("Carta numerológica no válida:", error);
+    throw new HttpsError(
+        "invalid-argument",
+        "No se pudo validar la carta numerológica.",
+        {reason: "invalid-numerology-chart"},
+    );
+  }
+
+  const result = await getOrGenerateNumerologyReading({
+    apiKey,
+    chart,
+    uid,
+  });
+
+  return {
+    ...result,
+    generatedAt: result.generatedAtMillis || Date.now(),
+  };
+});
+
+exports.deleteNumerologyData = onCall(
+    {
+      enforceAppCheck: ENFORCE_APP_CHECK,
+      region: REGION,
+      timeoutSeconds: 30,
+    },
+    async (request) => {
+      requireAuth(request);
+      const uid = request.auth.uid;
+
+      try {
+        await Promise.all([
+          getNumerologyReadingRef(uid).delete(),
+          getAiUsageRef(uid).set({
+            numerologyDayKey: admin.firestore.FieldValue.delete(),
+            numerologyGenerationCount: admin.firestore.FieldValue.delete(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, {merge: true}),
+        ]);
+        return {deleted: true};
+      } catch (error) {
+        console.error("Error borrando los datos numerológicos:", error);
+        throw new HttpsError(
+            "internal",
+            "No se pudieron eliminar los datos numerológicos.",
+        );
+      }
+    },
+);
 
 exports.deleteChineseHoroscopeData = onCall(
     {

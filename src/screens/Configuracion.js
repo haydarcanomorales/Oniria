@@ -18,12 +18,18 @@ import {
   loadChineseHoroscopeState,
 } from '../services/chineseHoroscopeRepository';
 import {
+  deleteNumerologyData,
+  loadNumerologyState,
+} from '../services/numerologyRepository';
+import {
   hasAcceptedAiPrivacyNotice,
   hasAcceptedChineseHoroscopeAiPrivacyNotice,
   hasAcceptedMonthlyAnalysisPrivacyNotice,
+  hasAcceptedNumerologyAiPrivacyNotice,
   revokeAiPrivacyNotice,
   revokeChineseHoroscopeAiPrivacyNotice,
   revokeMonthlyAnalysisPrivacyNotice,
+  revokeNumerologyAiPrivacyNotice,
 } from '../services/privacyRepository';
 import {
   getTelemetryConsent,
@@ -66,6 +72,7 @@ export default function Configuracion({
   user,
   dreamReminders,
   chineseHoroscopeReminder,
+  numerologyReminder,
   deleteAccount,
 }) {
   const {
@@ -84,31 +91,39 @@ export default function Configuracion({
   const styles = useThemeStyles(createStyles);
   const [aiConsent, setAiConsent] = useState(false);
   const [chineseHoroscopeConsent, setChineseHoroscopeConsent] = useState(false);
+  const [numerologyConsent, setNumerologyConsent] = useState(false);
   const [monthlyConsent, setMonthlyConsent] = useState(false);
   const [telemetryConsent, setTelemetryConsentState] = useState(false);
   const [hasChineseProfile, setHasChineseProfile] = useState(false);
+  const [hasNumerologyProfile, setHasNumerologyProfile] = useState(false);
   const [busyAction, setBusyAction] = useState('');
 
   const loadConsentState = async () => {
     const [
       hasAiConsent,
       hasChineseConsent,
+      hasNumerologyConsent,
       hasMonthlyConsent,
       hasTelemetryConsent,
       chineseState,
+      numerologyState,
     ] = await Promise.all([
       hasAcceptedAiPrivacyNotice(),
       hasAcceptedChineseHoroscopeAiPrivacyNotice(),
+      hasAcceptedNumerologyAiPrivacyNotice(),
       hasAcceptedMonthlyAnalysisPrivacyNotice(),
       getTelemetryConsent(),
       loadChineseHoroscopeState(),
+      loadNumerologyState(),
     ]);
 
     setAiConsent(hasAiConsent);
     setChineseHoroscopeConsent(hasChineseConsent);
+    setNumerologyConsent(hasNumerologyConsent);
     setMonthlyConsent(hasMonthlyConsent);
     setTelemetryConsentState(hasTelemetryConsent === true);
     setHasChineseProfile(Boolean(chineseState?.natal?.chart));
+    setHasNumerologyProfile(Boolean(numerologyState?.chart));
   };
 
   useEffect(() => {
@@ -120,7 +135,7 @@ export default function Configuracion({
   const handleRevokeAiConsent = () => {
     Alert.alert(
       'Quitar el permiso para usar inteligencia artificial',
-      'Lunentra volverá a preguntarte antes de usar tus sueños, respuestas o datos natales para crear una lectura con inteligencia artificial.',
+      'Lunentra volverá a preguntarte antes de usar tus sueños, respuestas o cartas simbólicas para crear una lectura con inteligencia artificial.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -131,10 +146,12 @@ export default function Configuracion({
               await Promise.all([
                 revokeAiPrivacyNotice(),
                 revokeChineseHoroscopeAiPrivacyNotice(),
+                revokeNumerologyAiPrivacyNotice(),
                 revokeMonthlyAnalysisPrivacyNotice(),
               ]);
               setAiConsent(false);
               setChineseHoroscopeConsent(false);
+              setNumerologyConsent(false);
               setMonthlyConsent(false);
             } catch (error) {
               console.error('Error revocando consentimiento:', error);
@@ -228,6 +245,50 @@ export default function Configuracion({
       await chineseHoroscopeReminder.setTime(hour, 0);
     } catch (error) {
       console.error('Error cambiando la hora del recordatorio:', error);
+      Alert.alert('No pudimos cambiar la hora', 'Inténtalo de nuevo.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleNumerologyReminderChange = async enabled => {
+    if (!numerologyReminder?.setEnabled || busyAction) return;
+    try {
+      setBusyAction('numerologyNotifications');
+      const nextStatus = await numerologyReminder.setEnabled(enabled);
+      if (enabled && nextStatus.enabled) {
+        Alert.alert(
+          'Recordatorio diario activado',
+          `Te avisaremos cada día a las ${nextStatus.reminderTimeLabel}.`
+        );
+      } else if (enabled) {
+        Alert.alert(
+          'Las notificaciones están desactivadas',
+          'Para recibir tu recordatorio numerológico, permite las notificaciones de Lunentra en los ajustes del teléfono.',
+          [
+            { text: 'Ahora no', style: 'cancel' },
+            {
+              text: 'Abrir ajustes del teléfono',
+              onPress: () => Linking.openSettings().catch(() => null),
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      console.error('Error cambiando el recordatorio numerológico:', error);
+      Alert.alert('No pudimos cambiar el recordatorio', 'Inténtalo de nuevo.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleNumerologyReminderTime = async hour => {
+    if (!numerologyReminder?.setTime || busyAction) return;
+    try {
+      setBusyAction('numerologyReminderTime');
+      await numerologyReminder.setTime(hour, 0);
+    } catch (error) {
+      console.error('Error cambiando la hora numerológica:', error);
       Alert.alert('No pudimos cambiar la hora', 'Inténtalo de nuevo.');
     } finally {
       setBusyAction('');
@@ -401,8 +462,8 @@ export default function Configuracion({
     Alert.alert(
       '¿Borrar todos tus datos?',
       hasRemoteCopies
-        ? 'Se borrarán de este teléfono tus sueños, respuestas personales, emociones, análisis, perfil natal y ajustes. También se eliminarán las copias guardadas en tu cuenta. No podrás recuperarlos.'
-        : 'Se borrarán de este teléfono tus sueños, respuestas personales, emociones, análisis, perfil natal y ajustes. No podrás recuperarlos.',
+        ? 'Se borrarán de este teléfono tus sueños, respuestas personales, emociones, análisis, cartas simbólicas y ajustes. También se eliminarán las copias guardadas en tu cuenta. No podrás recuperarlos.'
+        : 'Se borrarán de este teléfono tus sueños, respuestas personales, emociones, análisis, cartas simbólicas y ajustes. No podrás recuperarlos.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -423,7 +484,11 @@ export default function Configuracion({
               if (chineseHoroscopeReminder?.enabled) {
                 await chineseHoroscopeReminder.setEnabled(false);
               }
+              if (numerologyReminder?.enabled) {
+                await numerologyReminder.setEnabled(false);
+              }
               await deleteChineseHoroscopeData();
+              await deleteNumerologyData();
               await Promise.all([
                 clearCurrentUserLocalData(),
                 resetTelemetryConsent(),
@@ -431,9 +496,11 @@ export default function Configuracion({
               clearRespuestas();
               setAiConsent(false);
               setChineseHoroscopeConsent(false);
+              setNumerologyConsent(false);
               setMonthlyConsent(false);
               setTelemetryConsentState(false);
               setHasChineseProfile(false);
+              setHasNumerologyProfile(false);
               Alert.alert('Todo se ha borrado', 'Tus datos se han eliminado.');
             } catch (error) {
               console.error('Error borrando datos locales:', error);
@@ -470,6 +537,42 @@ export default function Configuracion({
               Alert.alert('Carta eliminada', 'Tus datos del horóscopo chino se han borrado.');
             } catch (error) {
               console.error('Error eliminando la carta china:', error);
+              Alert.alert('No pudimos eliminar la carta', 'Inténtalo de nuevo.');
+            } finally {
+              setBusyAction('');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeleteNumerology = () => {
+    if (busyAction || !hasNumerologyProfile) return;
+    Alert.alert(
+      '¿Eliminar tu carta numerológica?',
+      'Se borrarán el nombre, la fecha, los cálculos, las reflexiones diarias y la lectura de este teléfono. También se desactivará su recordatorio y se eliminará la lectura asociada a tu cuenta en el servidor.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar carta',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setBusyAction('deleteNumerology');
+              if (numerologyReminder?.enabled) {
+                await numerologyReminder.setEnabled(false);
+              }
+              await deleteNumerologyData();
+              await revokeNumerologyAiPrivacyNotice();
+              setNumerologyConsent(false);
+              setHasNumerologyProfile(false);
+              Alert.alert(
+                'Carta eliminada',
+                'Tus datos numerológicos se han borrado.'
+              );
+            } catch (error) {
+              console.error('Error eliminando la carta numerológica:', error);
               Alert.alert('No pudimos eliminar la carta', 'Inténtalo de nuevo.');
             } finally {
               setBusyAction('');
@@ -535,7 +638,8 @@ export default function Configuracion({
     );
   };
 
-  const hasAnyAiConsent = aiConsent || chineseHoroscopeConsent || monthlyConsent;
+  const hasAnyAiConsent = aiConsent || chineseHoroscopeConsent ||
+    numerologyConsent || monthlyConsent;
   const canSyncProfile = Boolean(user && !user.isAnonymous);
   const canSyncJournal = canSyncProfile;
   const reminderMeta = dreamReminders?.loading
@@ -550,6 +654,13 @@ export default function Configuracion({
     : chineseHoroscopeReminder?.enabled
       ? `Cada día · ${chineseHoroscopeReminder.reminderTimeLabel}`
       : 'Desactivado';
+  const numerologyReminderMeta = !hasNumerologyProfile
+    ? 'Crea primero tu carta'
+    : numerologyReminder?.loading
+      ? 'Comprobando...'
+      : numerologyReminder?.enabled
+        ? `Cada día · ${numerologyReminder.reminderTimeLabel}`
+        : 'Desactivado';
   const journalSyncMeta = !canSyncJournal
     ? 'Necesitas crear una cuenta'
     : journalSyncStatus === 'loading'
@@ -918,6 +1029,82 @@ export default function Configuracion({
       </View>
 
       <View style={styles.section}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Numerología diaria</Text>
+            <Text style={styles.sectionMeta}>{numerologyReminderMeta}</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Recibir un recordatorio numerológico diario"
+            disabled={
+              !hasNumerologyProfile ||
+              busyAction === 'numerologyNotifications' ||
+              numerologyReminder?.loading
+            }
+            onValueChange={handleNumerologyReminderChange}
+            thumbColor={numerologyReminder?.enabled ? colors.white : colors.muted}
+            trackColor={{ false: colors.line, true: colors.primary }}
+            value={Boolean(numerologyReminder?.enabled)}
+          />
+        </View>
+        <Text style={styles.sectionDescription}>
+          Recibe un aviso local para consultar tu día personal y guardar una
+          reflexión. La notificación no contiene nombre, fecha ni números
+          personales. Tus notas permanecen cifradas en el teléfono.
+        </Text>
+        <View style={styles.reminderTimeOptions}>
+          {[9, 14, 21].map(hour => {
+            const selected = numerologyReminder?.hour === hour;
+            return (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                disabled={
+                  !hasNumerologyProfile ||
+                  busyAction === 'numerologyReminderTime' ||
+                  numerologyReminder?.loading
+                }
+                key={hour}
+                onPress={() => handleNumerologyReminderTime(hour)}
+                style={[
+                  styles.reminderTimeOption,
+                  selected && styles.reminderTimeOptionSelected,
+                  !hasNumerologyProfile && styles.reminderTimeOptionDisabled,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.reminderTimeOptionText,
+                    selected && styles.reminderTimeOptionTextSelected,
+                  ]}
+                >
+                  {String(hour).padStart(2, '0')}:00
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        {hasNumerologyProfile ? (
+          <TouchableOpacity
+            disabled={busyAction === 'deleteNumerology'}
+            onPress={handleDeleteNumerology}
+            style={styles.deleteChineseButton}
+          >
+            {busyAction === 'deleteNumerology' ? (
+              <ActivityIndicator color={colors.danger} size="small" />
+            ) : (
+              <>
+                <AppIcon name="trash" size={16} color={colors.danger} />
+                <Text style={styles.deleteChineseText}>
+                  Eliminar mi carta numerológica
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
         <Text style={styles.sectionTitle}>Importante</Text>
         <Text style={styles.sectionDescription}>
           Lunentra ayuda a reflexionar sobre tus sueños y ciclos simbólicos. Sus
@@ -985,7 +1172,7 @@ export default function Configuracion({
         </Text>
         <Text style={styles.sectionDescription}>
           Borra de este teléfono tus sueños, respuestas personales, emociones,
-          análisis, perfil natal y ajustes. Si tienes copias guardadas en tu
+          análisis, cartas simbólicas y ajustes. Si tienes copias guardadas en tu
           cuenta, también se borrarán. No podrás recuperarlos.
         </Text>
         <TouchableOpacity

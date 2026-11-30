@@ -21,6 +21,11 @@ No está publicada todavía como versión de producción.
 - Horóscopo chino con signo y elemento, carta BaZi de tres o cuatro pilares,
   lectura general, guía diaria cacheada por signo, matiz elemental local,
   historial reciente con notas cifradas y recordatorio configurable.
+- Numerología pitagórica con cálculo local auditable de camino de vida, expresión,
+  impulso del alma, personalidad, nacimiento, madurez, nombre habitual y números
+  compuestos; ciclos personal anual, mensual y diario, microacción, reflexión
+  cifrada, revisión semanal y recordatorio configurable. El nombre y la fecha
+  permanecen cifrados en el dispositivo; la IA opcional recibe solo la carta derivada.
 - Uso inicial como invitado y migración posterior a una cuenta.
 - Arquitectura local-first con copias privadas opcionales por UID para recuperar el diario y el contexto personal.
 - Cifrado local XChaCha20-Poly1305 y almacenamiento seguro de claves.
@@ -56,6 +61,7 @@ Las claves privadas y las llamadas privilegiadas permanecen en servidor. La apli
 | Backend | Firebase Auth, Firestore, Cloud Functions, App Check |
 | IA | OpenAI Responses API |
 | Astrología china | Motor lunisolar determinista + redacción estructurada y cacheada |
+| Numerología | Motor pitagórico local versionado + lectura editorial o IA opcional |
 | Privacidad local | AsyncStorage, SecureStore, XChaCha20-Poly1305 |
 | Suscripciones | RevenueCat y Google Play Billing |
 | Observabilidad | Analytics, Crashlytics y Performance con consentimiento |
@@ -77,6 +83,8 @@ Para ejecutar la aplicación con todas sus funciones se necesitan proyectos prop
 - La aplicación ofrece interpretación y reflexión personal; no realiza diagnóstico clínico ni sustituye atención profesional.
 - El horóscopo chino se presenta como tradición cultural y herramienta simbólica;
   no predice hechos ni debe dirigir decisiones importantes.
+- La numerología se presenta como tradición simbólica, no como ciencia,
+  diagnóstico, destino ni base para decisiones importantes.
 - La telemetría opcional se activa únicamente después del consentimiento.
 
 ## Recursos visuales

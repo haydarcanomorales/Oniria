@@ -22,6 +22,24 @@ import { radii, screenPadding, spacing, typography } from '../theme/tokens';
 import { useAppTheme, useThemeStyles } from '../theme/ThemeContext';
 
 const DEEP_PATTERN_GOAL = 6;
+const EXPLORATION_AREAS = [
+  {
+    description: 'Carta natal y lectura simbólica de hoy',
+    eventName: null,
+    icon: 'moon',
+    key: 'chinese-horoscope',
+    route: 'HoroscopoChino',
+    title: 'Horóscopo chino',
+  },
+  {
+    description: 'Tu carta, ritmo diario y revisión semanal',
+    eventName: 'numerology_opened',
+    icon: 'sparkles',
+    key: 'numerology',
+    route: 'LecturaNumerologia',
+    title: 'Numerología',
+  },
+];
 
 const isSameMonth = (timestamp, comparisonDate) => {
   const date = new Date(timestamp);
@@ -116,8 +134,11 @@ export default function Inicio({ navigation }) {
     navigation.navigate('NuevoSueno');
   };
 
-  const openChineseHoroscope = () => {
-    navigation.navigate('HoroscopoChino', { source: 'home' });
+  const openExplorationArea = area => {
+    if (area.eventName) {
+      trackProductEvent(area.eventName, { source: 'home' });
+    }
+    navigation.navigate(area.route, { source: 'home' });
   };
 
   if (loading) {
@@ -153,7 +174,7 @@ export default function Inicio({ navigation }) {
           </View>
           <Text style={styles.heroTitle}>¿Qué quieres explorar hoy?</Text>
           <Text style={styles.heroText}>
-            Mira hacia lo que soñaste o abre una lectura simbólica de tus ciclos.
+            Empieza por un sueño y sigue explorando tus patrones, símbolos y ciclos.
           </Text>
 
           <TouchableOpacity
@@ -165,20 +186,32 @@ export default function Inicio({ navigation }) {
             <Text style={styles.heroActionText}>Interpretar un sueño</Text>
             <AppIcon name="arrowRight" size={19} color="#172033" />
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.heroSecondaryAction}
-            onPress={openChineseHoroscope}
-            accessibilityRole="button"
-            accessibilityLabel="Consultar horóscopo chino"
-          >
-            <View style={styles.heroSecondaryCopy}>
-              <Text style={styles.heroSecondaryTitle}>Horóscopo chino</Text>
-              <Text style={styles.heroSecondaryText}>
-                Carta general y lectura de hoy
-              </Text>
-            </View>
-            <AppIcon name="arrowRight" size={19} color={colors.lavender} />
-          </TouchableOpacity>
+        </View>
+
+        <View style={styles.explorationHeader}>
+          <Text style={styles.eyebrow}>EXPLORA TU INTERIOR</Text>
+          <Text style={styles.sectionTitle}>Elige otra forma de mirarte</Text>
+        </View>
+        <View style={styles.explorationGrid}>
+          {EXPLORATION_AREAS.map(area => (
+            <TouchableOpacity
+              accessibilityLabel={`Abrir ${area.title}`}
+              accessibilityRole="button"
+              key={area.key}
+              onPress={() => openExplorationArea(area)}
+              style={styles.explorationCard}
+            >
+              <View style={styles.explorationIcon}>
+                <AppIcon name={area.icon} size={19} color={colors.primary} />
+              </View>
+              <Text style={styles.explorationTitle}>{area.title}</Text>
+              <Text style={styles.explorationText}>{area.description}</Text>
+              <View style={styles.explorationLink}>
+                <Text style={styles.explorationLinkText}>Explorar</Text>
+                <AppIcon name="arrowRight" size={15} color={colors.primary} />
+              </View>
+            </TouchableOpacity>
+          ))}
         </View>
 
         {betaOfferAvailable && (
@@ -417,20 +450,46 @@ const createStyles = colors => StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   heroActionText: { color: '#172033', fontSize: 16, fontWeight: '800' },
-  heroSecondaryAction: {
-    alignItems: 'center',
-    borderColor: colors.lavender,
+  explorationHeader: { marginTop: spacing.xxl },
+  explorationGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+    marginTop: spacing.lg,
+  },
+  explorationCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
     borderRadius: radii.md,
     borderWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: spacing.sm,
-    minHeight: 58,
-    paddingHorizontal: spacing.lg,
+    flexBasis: '45%',
+    flexGrow: 1,
+    minHeight: 172,
+    padding: spacing.lg,
   },
-  heroSecondaryCopy: { flex: 1, marginRight: spacing.md },
-  heroSecondaryTitle: { color: colors.white, fontSize: 15, fontWeight: '800' },
-  heroSecondaryText: { color: '#D0D5DD', fontSize: 11, marginTop: 3 },
+  explorationIcon: {
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderRadius: 10,
+    height: 38,
+    justifyContent: 'center',
+    width: 38,
+  },
+  explorationTitle: {
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: spacing.md,
+  },
+  explorationText: {
+    color: colors.muted,
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 4,
+  },
+  explorationLink: { alignItems: 'center', flexDirection: 'row', marginTop: spacing.md },
+  explorationLinkText: { color: colors.primary, fontSize: 11, fontWeight: '800', marginRight: spacing.xs },
   betaPrompt: {
     alignItems: 'center',
     backgroundColor: colors.primarySoft,

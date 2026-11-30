@@ -4,6 +4,7 @@
   "scripts": {
     "lint": "eslint .",
     "test:chinese": "node test/chineseAstrology.test.js",
+    "test:numerology": "node test/numerology.test.js",
     "serve": "firebase emulators:start --only functions",
     "shell": "firebase functions:shell",
     "start": "npm run shell",

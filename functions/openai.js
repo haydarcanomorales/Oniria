@@ -9,6 +9,7 @@ const REASONING_NONE = "none";
 const OUTPUT_LIMITS = {
   chineseDaily: 900,
   chineseNatal: 1600,
+  numerology: 2200,
   dreamInterpretation: 800,
   dreamFollowUp: 500,
   interpretationSummary: 80,
@@ -127,6 +128,75 @@ const CHINESE_DAILY_SCHEMA = {
     wellbeing: {type: "string"},
     microAction: {type: "string"},
     reflectionQuestion: {type: "string"},
+  },
+};
+
+const NUMEROLOGY_PROMPT = `
+Eres el consultor simbolico de numerologia de Lunentra. Redactas en espanol
+claro, calido y prudente a partir de una carta pitagorica ya calculada. Nunca
+recalcules ni contradigas los numeros recibidos y no inventes datos personales.
+
+Presenta la numerologia como una tradicion simbolica para la reflexion, no como
+ciencia, diagnostico, certeza, destino ni prediccion. No anuncies enfermedad,
+muerte, embarazo, traicion, ganancias, perdidas ni acontecimientos inevitables.
+No indiques decisiones medicas, financieras, legales, laborales o de pareja.
+
+Evita afirmaciones absolutas, miedo, dependencia y urgencia. Expresa fortalezas
+y tensiones como posibilidades que el usuario debe contrastar con su experiencia
+y con hechos reales. No menciones que eres una IA.
+`.trim();
+
+const NUMEROLOGY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "title",
+    "summary",
+    "coreSynthesis",
+    "innerWorld",
+    "outerExpression",
+    "birthday",
+    "maturity",
+    "activeName",
+    "strengths",
+    "growthEdges",
+    "relationships",
+    "workCreativity",
+    "personalCycle",
+    "reflectionQuestions",
+    "methodNote",
+  ],
+  properties: {
+    title: {type: "string"},
+    summary: {type: "string"},
+    coreSynthesis: {type: "string"},
+    innerWorld: {type: "string"},
+    outerExpression: {type: "string"},
+    birthday: {type: "string"},
+    maturity: {type: "string"},
+    activeName: {type: "string"},
+    strengths: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: {type: "string"},
+    },
+    growthEdges: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: {type: "string"},
+    },
+    relationships: {type: "string"},
+    workCreativity: {type: "string"},
+    personalCycle: {type: "string"},
+    reflectionQuestions: {
+      type: "array",
+      minItems: 3,
+      maxItems: 3,
+      items: {type: "string"},
+    },
+    methodNote: {type: "string"},
   },
 };
 
@@ -482,9 +552,47 @@ async function obtenerLecturaDiariaChina(
   });
 }
 
+async function obtenerLecturaNumerologica(
+    apiKey,
+    chart,
+    fallbackReading,
+    onUsage,
+) {
+  const input = [
+    "Crea una lectura numerologica completa usando solo esta carta derivada:",
+    JSON.stringify(chart),
+    "Explica de forma diferenciada todos los numeros recibidos: camino de " +
+      "vida, expresion, impulso del alma, personalidad, nacimiento, " +
+      "madurez y, " +
+      "si existe, nombre habitual. Usa los numeros compuestos solo como un " +
+      "matiz del recorrido del calculo; no introduzcas deuda karmica, vidas " +
+      "pasadas ni afirmaciones fatalistas.",
+    "Haz que el enfoque elegido se note en la sintesis, al menos una " +
+      "fortaleza, " +
+      "una tension y una pregunta final. Explica que el ano personal empieza " +
+      "el 1 de enero y que los ciclos temporales se reducen del 1 al 9.",
+    "Cada apartado debe aportar algo distinto. Evita repetir listas de " +
+      "rasgos " +
+      "o presentar un numero como una identidad fija.",
+    "Usa este respaldo editorial como referencia de prudencia y metodo:",
+    JSON.stringify(fallbackReading),
+    "No deduzcas ni solicites el nombre o la fecha originales.",
+  ].join("\n\n");
+
+  return createStructuredResponse(apiKey, {
+    instructions: NUMEROLOGY_PROMPT,
+    input,
+    maxOutputTokens: OUTPUT_LIMITS.numerology,
+    name: "numerology_reading",
+    onUsage,
+    schema: NUMEROLOGY_SCHEMA,
+  });
+}
+
 module.exports = {
   obtenerLecturaDiariaChina,
   obtenerLecturaNatalChina,
+  obtenerLecturaNumerologica,
   obtenerInterpretacionSueno,
   obtenerRespuestaChat,
   obtenerResumenInterpretacion,

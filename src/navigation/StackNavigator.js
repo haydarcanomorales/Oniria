@@ -17,6 +17,8 @@ import PlanPremium from '../screens/PlanPremium';
 import ChineseHoroscope from '../screens/ChineseHoroscope';
 import ChineseHoroscopeSetup from '../screens/ChineseHoroscopeSetup';
 import ChineseNatalReading from '../screens/ChineseNatalReading';
+import NumerologySetup from '../screens/NumerologySetup';
+import NumerologyReading from '../screens/NumerologyReading';
 import RestoreAnswersButton from '../components/RestoreAnswersButton';
 import AppIcon from '../components/AppIcon';
 import BottomNavigation from '../components/BottomNavigation';
@@ -25,6 +27,7 @@ import { trackScreen } from '../services/telemetry';
 import { useAppTheme } from '../theme/ThemeContext';
 import { flushDreamReminderNavigation } from '../services/dreamReminderNavigation';
 import { flushChineseHoroscopeReminderNavigation } from '../services/chineseHoroscopeReminderNavigation';
+import { flushNumerologyReminderNavigation } from '../services/numerologyReminderNavigation';
 
 const Stack = createStackNavigator();
 const ROOT_TAB_ROUTES = new Set([
@@ -46,6 +49,7 @@ export default function StackNavigator({
   showInfoInterpretation,
   dreamReminders,
   chineseHoroscopeReminder,
+  numerologyReminder,
   deleteAccount,
 }) {
   const [currentRoute, setCurrentRoute] = useState('Home');
@@ -81,6 +85,7 @@ export default function StackNavigator({
     updateCurrentRoute();
     flushDreamReminderNavigation(user?.uid);
     flushChineseHoroscopeReminderNavigation(user?.uid);
+    flushNumerologyReminderNavigation(user?.uid);
   };
 
   const handleRootNavigation = routeName => {
@@ -249,6 +254,22 @@ export default function StackNavigator({
           )}
         </Stack.Screen>
         <Stack.Screen
+          name="ConfigurarNumerologia"
+          component={NumerologySetup}
+          options={{ title: 'Tu perfil numerológico' }}
+        />
+        <Stack.Screen
+          name="LecturaNumerologia"
+          options={{ title: 'Tu numerología' }}
+        >
+          {props => (
+            <NumerologyReading
+              {...props}
+              numerologyReminder={numerologyReminder}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen
           name="DetalleSueno"
           component={DreamDetail}
           options={{ title: 'Tu sueño' }}
@@ -290,6 +311,7 @@ export default function StackNavigator({
               user={user}
               dreamReminders={dreamReminders}
               chineseHoroscopeReminder={chineseHoroscopeReminder}
+              numerologyReminder={numerologyReminder}
               deleteAccount={deleteAccount}
             />
           )}
