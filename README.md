@@ -26,6 +26,13 @@ No está publicada todavía como versión de producción.
   compuestos; ciclos personal anual, mensual y diario, microacción, reflexión
   cifrada, revisión semanal y recordatorio configurable. El nombre y la fecha
   permanecen cifrados en el dispositivo; la IA opcional recibe solo la carta derivada.
+- Pulso diario local con emoción, intensidad, energía, necesidad, microacción curada,
+  comprobación posterior, notas cifradas, revisión semanal y recordatorio configurable.
+- Cielo personal tropical con posiciones astronómicas, Ascendente y casas de signo
+  completo cuando hay datos suficientes, aspectos natales, tránsito diario, diario de
+  resonancia y recordatorio. El cálculo y las reflexiones permanecen en el dispositivo.
+- Espejo mensual local que resume y cruza fechas confirmadas entre Pulso, sueños,
+  numerología, astrología china y Cielo personal sin atribuir causalidad.
 - Uso inicial como invitado y migración posterior a una cuenta.
 - Arquitectura local-first con copias privadas opcionales por UID para recuperar el diario y el contexto personal.
 - Cifrado local XChaCha20-Poly1305 y almacenamiento seguro de claves.
@@ -62,6 +69,8 @@ Las claves privadas y las llamadas privilegiadas permanecen en servidor. La apli
 | IA | OpenAI Responses API |
 | Astrología china | Motor lunisolar determinista + redacción estructurada y cacheada |
 | Numerología | Motor pitagórico local versionado + lectura editorial o IA opcional |
+| Cielo personal | Astronomy Engine MIT + interpretación local versionada |
+| Pulso y Espejo | Reglas locales auditables + almacenamiento cifrado |
 | Privacidad local | AsyncStorage, SecureStore, XChaCha20-Poly1305 |
 | Suscripciones | RevenueCat y Google Play Billing |
 | Observabilidad | Analytics, Crashlytics y Performance con consentimiento |
@@ -85,6 +94,8 @@ Para ejecutar la aplicación con todas sus funciones se necesitan proyectos prop
   no predice hechos ni debe dirigir decisiones importantes.
 - La numerología se presenta como tradición simbólica, no como ciencia,
   diagnóstico, destino ni base para decisiones importantes.
+- Cielo personal se presenta como astrología simbólica, no como ciencia ni predicción.
+- Pulso y el Espejo mensual no diagnostican ni convierten coincidencias en causas.
 - La telemetría opcional se activa únicamente después del consentimiento.
 
 ## Recursos visuales

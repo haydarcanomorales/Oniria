@@ -345,6 +345,16 @@ export default function PlanPremium({ navigation, route }) {
               premiumValue="Incluido"
             />
             <ComparisonRow
+              label="Pulso y cartas simbólicas"
+              freeValue="Incluidos"
+              premiumValue="Incluidos"
+            />
+            <ComparisonRow
+              label="Espejo mensual cruzado"
+              freeValue="Resumen"
+              premiumValue="Cruces completos"
+            />
+            <ComparisonRow
               label="Lectura profunda"
               freeValue="—"
               premiumValue="Desde 6 sueños"

@@ -19,6 +19,10 @@ import ChineseHoroscopeSetup from '../screens/ChineseHoroscopeSetup';
 import ChineseNatalReading from '../screens/ChineseNatalReading';
 import NumerologySetup from '../screens/NumerologySetup';
 import NumerologyReading from '../screens/NumerologyReading';
+import PulseScreen from '../screens/PulseScreen';
+import PersonalSkySetup from '../screens/PersonalSkySetup';
+import PersonalSkyReading from '../screens/PersonalSkyReading';
+import IntegratedMonthlyReview from '../screens/IntegratedMonthlyReview';
 import RestoreAnswersButton from '../components/RestoreAnswersButton';
 import AppIcon from '../components/AppIcon';
 import BottomNavigation from '../components/BottomNavigation';
@@ -28,6 +32,7 @@ import { useAppTheme } from '../theme/ThemeContext';
 import { flushDreamReminderNavigation } from '../services/dreamReminderNavigation';
 import { flushChineseHoroscopeReminderNavigation } from '../services/chineseHoroscopeReminderNavigation';
 import { flushNumerologyReminderNavigation } from '../services/numerologyReminderNavigation';
+import { flushDailyReminderNavigation } from '../services/dailyReflectionReminderNavigation';
 
 const Stack = createStackNavigator();
 const ROOT_TAB_ROUTES = new Set([
@@ -50,6 +55,8 @@ export default function StackNavigator({
   dreamReminders,
   chineseHoroscopeReminder,
   numerologyReminder,
+  pulseReminder,
+  personalSkyReminder,
   deleteAccount,
 }) {
   const [currentRoute, setCurrentRoute] = useState('Home');
@@ -86,6 +93,7 @@ export default function StackNavigator({
     flushDreamReminderNavigation(user?.uid);
     flushChineseHoroscopeReminderNavigation(user?.uid);
     flushNumerologyReminderNavigation(user?.uid);
+    flushDailyReminderNavigation(user?.uid);
   };
 
   const handleRootNavigation = routeName => {
@@ -233,6 +241,35 @@ export default function StackNavigator({
           options={{ title: 'Mis patrones' }}
         />
         <Stack.Screen
+          name="Pulso"
+          options={{ title: 'Pulso diario' }}
+        >
+          {props => (
+            <PulseScreen {...props} pulseReminder={pulseReminder} />
+          )}
+        </Stack.Screen>
+        <Stack.Screen
+          name="ConfigurarCieloPersonal"
+          component={PersonalSkySetup}
+          options={{ title: 'Tu cielo natal' }}
+        />
+        <Stack.Screen
+          name="CieloPersonal"
+          options={{ title: 'Cielo personal' }}
+        >
+          {props => (
+            <PersonalSkyReading
+              {...props}
+              personalSkyReminder={personalSkyReminder}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen
+          name="EspejoMensual"
+          component={IntegratedMonthlyReview}
+          options={{ title: 'Espejo mensual' }}
+        />
+        <Stack.Screen
           name="HoroscopoChino"
           component={ChineseHoroscope}
           options={{ title: 'Horóscopo chino' }}
@@ -312,6 +349,8 @@ export default function StackNavigator({
               dreamReminders={dreamReminders}
               chineseHoroscopeReminder={chineseHoroscopeReminder}
               numerologyReminder={numerologyReminder}
+              pulseReminder={pulseReminder}
+              personalSkyReminder={personalSkyReminder}
               deleteAccount={deleteAccount}
             />
           )}

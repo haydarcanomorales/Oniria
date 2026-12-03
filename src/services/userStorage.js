@@ -22,6 +22,10 @@ export const USER_STORAGE_KEYS = {
   numerology: uid => `numerology_${uid}`,
   numerologyReminderState: uid => `numerologyReminderState_${uid}`,
   numerologyAiConsent: uid => `numerologyAiConsent_${uid}`,
+  pulses: uid => `pulses_${uid}`,
+  pulseReminderState: uid => `pulseReminderState_${uid}`,
+  personalSky: uid => `personalSky_${uid}`,
+  personalSkyReminderState: uid => `personalSkyReminderState_${uid}`,
   monthlyAnalysisPrivacyConsent: uid => `monthlyAnalysisPrivacyConsent_${uid}`,
   aiPrivacyConsent: uid => `aiPrivacyConsent_${uid}`,
 };
@@ -250,7 +254,8 @@ const mergeStoredValue = (keyName, sourceValue, targetValue) => {
   if (
     keyName === 'dreams' ||
     keyName === 'dreamTombstones' ||
-    keyName === 'emotions'
+    keyName === 'emotions' ||
+    keyName === 'pulses'
   ) {
     return JSON.stringify(mergeRecordArrays(sourceJson, targetJson));
   }
@@ -263,7 +268,10 @@ const mergeStoredValue = (keyName, sourceValue, targetValue) => {
     keyName === 'chineseHoroscope' ||
     keyName === 'chineseHoroscopeReminderState' ||
     keyName === 'numerology' ||
-    keyName === 'numerologyReminderState'
+    keyName === 'numerologyReminderState' ||
+    keyName === 'pulseReminderState' ||
+    keyName === 'personalSky' ||
+    keyName === 'personalSkyReminderState'
   ) {
     return JSON.stringify(pickNewestRecord(sourceJson, targetJson));
   }

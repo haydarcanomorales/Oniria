@@ -22,6 +22,10 @@
 | Descubrimiento | `chinese_horoscope_opened` | Apertura de la nueva sección y superficie de origen |
 | Activación | `chinese_profile_saved` / `chinese_natal_completed` | Creación completa del perfil y carta china |
 | Retención diaria | `chinese_daily_opened` | Consulta de la lectura correspondiente al día local |
+| Hábito | `pulse_opened` / `pulse_observation_completed` / `pulse_saved` | Finalización del bucle de observación sin medir la emoción, necesidad, nota ni resultado |
+| Descubrimiento | `personal_sky_opened` / `personal_sky_profile_saved` | Adopción y completitud técnica de Cielo personal |
+| Retención diaria | `personal_sky_daily_opened` / `personal_sky_reflection_saved` | Consulta y guardado, sin enviar la reflexión ni su resonancia |
+| Valor acumulado | `integrated_review_opened` | Apertura del Espejo mensual |
 | Monetización | `paywall_shown` | Exposición al plan Premium |
 | Monetización | `paywall_dismissed` | Abandono del paywall |
 | Monetización | `purchase_started` | Inicio de compra |
@@ -69,6 +73,12 @@
    `chinese_daily_opened`, con repetición en días distintos.
 6. Calidad: usuarios sin fallos, fallos por versión, ANR y no fatales.
 7. Rendimiento: inicio de app, renderizado de pantallas y latencia de cada `callable_*`.
+8. Pulso: `pulse_opened` → `pulse_observation_completed` → `pulse_saved`, con
+   repetición en al menos tres días de la primera semana.
+9. Cielo personal: `personal_sky_opened` → `personal_sky_profile_saved` →
+   `personal_sky_daily_opened` → `personal_sky_reflection_saved`.
+10. Valor acumulado: apertura de `integrated_review_opened` después de cinco días
+    con cualquier observación significativa.
 
 ## Criterios de salud iniciales
 

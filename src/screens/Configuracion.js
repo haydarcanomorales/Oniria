@@ -22,6 +22,11 @@ import {
   loadNumerologyState,
 } from '../services/numerologyRepository';
 import {
+  clearPersonalSkyState,
+  loadPersonalSkyState,
+} from '../services/personalSkyRepository';
+import { clearPulseRecords } from '../services/pulseRepository';
+import {
   hasAcceptedAiPrivacyNotice,
   hasAcceptedChineseHoroscopeAiPrivacyNotice,
   hasAcceptedMonthlyAnalysisPrivacyNotice,
@@ -73,6 +78,8 @@ export default function Configuracion({
   dreamReminders,
   chineseHoroscopeReminder,
   numerologyReminder,
+  pulseReminder,
+  personalSkyReminder,
   deleteAccount,
 }) {
   const {
@@ -96,6 +103,7 @@ export default function Configuracion({
   const [telemetryConsent, setTelemetryConsentState] = useState(false);
   const [hasChineseProfile, setHasChineseProfile] = useState(false);
   const [hasNumerologyProfile, setHasNumerologyProfile] = useState(false);
+  const [hasPersonalSkyProfile, setHasPersonalSkyProfile] = useState(false);
   const [busyAction, setBusyAction] = useState('');
 
   const loadConsentState = async () => {
@@ -107,6 +115,7 @@ export default function Configuracion({
       hasTelemetryConsent,
       chineseState,
       numerologyState,
+      personalSkyState,
     ] = await Promise.all([
       hasAcceptedAiPrivacyNotice(),
       hasAcceptedChineseHoroscopeAiPrivacyNotice(),
@@ -115,6 +124,7 @@ export default function Configuracion({
       getTelemetryConsent(),
       loadChineseHoroscopeState(),
       loadNumerologyState(),
+      loadPersonalSkyState(),
     ]);
 
     setAiConsent(hasAiConsent);
@@ -124,6 +134,7 @@ export default function Configuracion({
     setTelemetryConsentState(hasTelemetryConsent === true);
     setHasChineseProfile(Boolean(chineseState?.natal?.chart));
     setHasNumerologyProfile(Boolean(numerologyState?.chart));
+    setHasPersonalSkyProfile(Boolean(personalSkyState?.chart));
   };
 
   useEffect(() => {
@@ -289,6 +300,54 @@ export default function Configuracion({
       await numerologyReminder.setTime(hour, 0);
     } catch (error) {
       console.error('Error cambiando la hora numerológica:', error);
+      Alert.alert('No pudimos cambiar la hora', 'Inténtalo de nuevo.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleLocalDailyReminderChange = async (
+    reminder,
+    enabled,
+    actionKey,
+    label
+  ) => {
+    if (!reminder?.setEnabled || busyAction) return;
+    try {
+      setBusyAction(actionKey);
+      const nextStatus = await reminder.setEnabled(enabled);
+      if (enabled && nextStatus.enabled) {
+        Alert.alert(
+          'Recordatorio diario activado',
+          `Te avisaremos cada día a las ${nextStatus.reminderTimeLabel}.`
+        );
+      } else if (enabled) {
+        Alert.alert(
+          'Las notificaciones están desactivadas',
+          `Para recibir el recordatorio de ${label}, permite las notificaciones en los ajustes del teléfono.`,
+          [
+            { text: 'Ahora no', style: 'cancel' },
+            {
+              text: 'Abrir ajustes del teléfono',
+              onPress: () => Linking.openSettings().catch(() => null),
+            },
+          ]
+        );
+      }
+    } catch (error) {
+      console.error(`Error cambiando el recordatorio de ${label}:`, error);
+      Alert.alert('No pudimos cambiar el recordatorio', 'Inténtalo de nuevo.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleLocalDailyReminderTime = async (reminder, hour, actionKey) => {
+    if (!reminder?.setTime || busyAction) return;
+    try {
+      setBusyAction(actionKey);
+      await reminder.setTime(hour, 0);
+    } catch (error) {
       Alert.alert('No pudimos cambiar la hora', 'Inténtalo de nuevo.');
     } finally {
       setBusyAction('');
@@ -487,8 +546,15 @@ export default function Configuracion({
               if (numerologyReminder?.enabled) {
                 await numerologyReminder.setEnabled(false);
               }
+              if (pulseReminder?.enabled) {
+                await pulseReminder.setEnabled(false);
+              }
+              if (personalSkyReminder?.enabled) {
+                await personalSkyReminder.setEnabled(false);
+              }
               await deleteChineseHoroscopeData();
               await deleteNumerologyData();
+              await clearPersonalSkyState();
               await Promise.all([
                 clearCurrentUserLocalData(),
                 resetTelemetryConsent(),
@@ -501,6 +567,7 @@ export default function Configuracion({
               setTelemetryConsentState(false);
               setHasChineseProfile(false);
               setHasNumerologyProfile(false);
+              setHasPersonalSkyProfile(false);
               Alert.alert('Todo se ha borrado', 'Tus datos se han eliminado.');
             } catch (error) {
               console.error('Error borrando datos locales:', error);
@@ -574,6 +641,63 @@ export default function Configuracion({
             } catch (error) {
               console.error('Error eliminando la carta numerológica:', error);
               Alert.alert('No pudimos eliminar la carta', 'Inténtalo de nuevo.');
+            } finally {
+              setBusyAction('');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeletePersonalSky = () => {
+    if (busyAction || !hasPersonalSkyProfile) return;
+    Alert.alert(
+      '¿Eliminar tu cielo personal?',
+      'Se borrarán los datos natales, las posiciones calculadas y tus observaciones diarias de este teléfono.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar cielo',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setBusyAction('deletePersonalSky');
+              if (personalSkyReminder?.enabled) {
+                await personalSkyReminder.setEnabled(false);
+              }
+              await clearPersonalSkyState();
+              setHasPersonalSkyProfile(false);
+              Alert.alert('Cielo eliminado', 'Tus datos de Cielo personal se han borrado.');
+            } catch (error) {
+              Alert.alert('No pudimos eliminarlo', 'Inténtalo de nuevo.');
+            } finally {
+              setBusyAction('');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeletePulses = () => {
+    if (busyAction) return;
+    Alert.alert(
+      '¿Eliminar todos tus pulsos?',
+      'Se borrarán tus observaciones emocionales, comprobaciones y notas de este teléfono.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar pulsos',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setBusyAction('deletePulses');
+              if (pulseReminder?.enabled) await pulseReminder.setEnabled(false);
+              await clearPulseRecords();
+              Alert.alert('Pulsos eliminados', 'Tus observaciones se han borrado.');
+            } catch (error) {
+              Alert.alert('No pudimos eliminarlos', 'Inténtalo de nuevo.');
             } finally {
               setBusyAction('');
             }
@@ -660,6 +784,18 @@ export default function Configuracion({
       ? 'Comprobando...'
       : numerologyReminder?.enabled
         ? `Cada día · ${numerologyReminder.reminderTimeLabel}`
+        : 'Desactivado';
+  const pulseReminderMeta = pulseReminder?.loading
+    ? 'Comprobando...'
+    : pulseReminder?.enabled
+      ? `Cada día · ${pulseReminder.reminderTimeLabel}`
+      : 'Desactivado';
+  const personalSkyReminderMeta = !hasPersonalSkyProfile
+    ? 'Crea primero tu cielo personal'
+    : personalSkyReminder?.loading
+      ? 'Comprobando...'
+      : personalSkyReminder?.enabled
+        ? `Cada día · ${personalSkyReminder.reminderTimeLabel}`
         : 'Desactivado';
   const journalSyncMeta = !canSyncJournal
     ? 'Necesitas crear una cuenta'
@@ -1098,6 +1234,146 @@ export default function Configuracion({
                 <Text style={styles.deleteChineseText}>
                   Eliminar mi carta numerológica
                 </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Pulso diario</Text>
+            <Text style={styles.sectionMeta}>{pulseReminderMeta}</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Recibir un recordatorio para hacer el Pulso"
+            disabled={busyAction === 'pulseNotifications' || pulseReminder?.loading}
+            onValueChange={enabled => handleLocalDailyReminderChange(
+              pulseReminder,
+              enabled,
+              'pulseNotifications',
+              'Pulso'
+            )}
+            thumbColor={pulseReminder?.enabled ? colors.white : colors.muted}
+            trackColor={{ false: colors.line, true: colors.primary }}
+            value={Boolean(pulseReminder?.enabled)}
+          />
+        </View>
+        <Text style={styles.sectionDescription}>
+          Un aviso local y amable para observarte. No exige una racha ni incluye
+          emociones, notas u otros datos personales.
+        </Text>
+        <View style={styles.reminderTimeOptions}>
+          {[9, 15, 20].map(hour => {
+            const selected = pulseReminder?.hour === hour;
+            return (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                disabled={busyAction === 'pulseReminderTime' || pulseReminder?.loading}
+                key={hour}
+                onPress={() => handleLocalDailyReminderTime(
+                  pulseReminder,
+                  hour,
+                  'pulseReminderTime'
+                )}
+                style={[styles.reminderTimeOption, selected && styles.reminderTimeOptionSelected]}
+              >
+                <Text style={[styles.reminderTimeOptionText, selected && styles.reminderTimeOptionTextSelected]}>
+                  {String(hour).padStart(2, '0')}:00
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        <TouchableOpacity
+          disabled={busyAction === 'deletePulses'}
+          onPress={handleDeletePulses}
+          style={styles.deleteChineseButton}
+        >
+          {busyAction === 'deletePulses' ? (
+            <ActivityIndicator color={colors.danger} size="small" />
+          ) : (
+            <>
+              <AppIcon name="trash" size={16} color={colors.danger} />
+              <Text style={styles.deleteChineseText}>Eliminar todos mis pulsos</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionHeaderCopy}>
+            <Text style={styles.sectionTitle}>Cielo personal diario</Text>
+            <Text style={styles.sectionMeta}>{personalSkyReminderMeta}</Text>
+          </View>
+          <Switch
+            accessibilityLabel="Recibir un recordatorio de Cielo personal"
+            disabled={
+              !hasPersonalSkyProfile ||
+              busyAction === 'personalSkyNotifications' ||
+              personalSkyReminder?.loading
+            }
+            onValueChange={enabled => handleLocalDailyReminderChange(
+              personalSkyReminder,
+              enabled,
+              'personalSkyNotifications',
+              'Cielo personal'
+            )}
+            thumbColor={personalSkyReminder?.enabled ? colors.white : colors.muted}
+            trackColor={{ false: colors.line, true: colors.primary }}
+            value={Boolean(personalSkyReminder?.enabled)}
+          />
+        </View>
+        <Text style={styles.sectionDescription}>
+          El aviso solo indica que tu lectura está lista. No contiene posiciones,
+          datos natales ni afirmaciones sobre lo que ocurrirá.
+        </Text>
+        <View style={styles.reminderTimeOptions}>
+          {[8, 13, 20].map(hour => {
+            const selected = personalSkyReminder?.hour === hour;
+            return (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                disabled={
+                  !hasPersonalSkyProfile ||
+                  busyAction === 'personalSkyReminderTime' ||
+                  personalSkyReminder?.loading
+                }
+                key={hour}
+                onPress={() => handleLocalDailyReminderTime(
+                  personalSkyReminder,
+                  hour,
+                  'personalSkyReminderTime'
+                )}
+                style={[
+                  styles.reminderTimeOption,
+                  selected && styles.reminderTimeOptionSelected,
+                  !hasPersonalSkyProfile && styles.reminderTimeOptionDisabled,
+                ]}
+              >
+                <Text style={[styles.reminderTimeOptionText, selected && styles.reminderTimeOptionTextSelected]}>
+                  {String(hour).padStart(2, '0')}:00
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        {hasPersonalSkyProfile ? (
+          <TouchableOpacity
+            disabled={busyAction === 'deletePersonalSky'}
+            onPress={handleDeletePersonalSky}
+            style={styles.deleteChineseButton}
+          >
+            {busyAction === 'deletePersonalSky' ? (
+              <ActivityIndicator color={colors.danger} size="small" />
+            ) : (
+              <>
+                <AppIcon name="trash" size={16} color={colors.danger} />
+                <Text style={styles.deleteChineseText}>Eliminar mi cielo personal</Text>
               </>
             )}
           </TouchableOpacity>

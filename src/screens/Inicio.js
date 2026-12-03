@@ -39,6 +39,22 @@ const EXPLORATION_AREAS = [
     route: 'LecturaNumerologia',
     title: 'Numerología',
   },
+  {
+    description: 'Carta natal y tránsito personal de hoy',
+    eventName: 'personal_sky_opened',
+    icon: 'orbit',
+    key: 'personal-sky',
+    route: 'CieloPersonal',
+    title: 'Cielo personal',
+  },
+  {
+    description: 'Cruza tus observaciones sin afirmar causalidad',
+    eventName: 'integrated_review_opened',
+    icon: 'chart',
+    key: 'monthly-mirror',
+    route: 'EspejoMensual',
+    title: 'Espejo mensual',
+  },
 ];
 
 const isSameMonth = (timestamp, comparisonDate) => {
@@ -134,6 +150,11 @@ export default function Inicio({ navigation }) {
     navigation.navigate('NuevoSueno');
   };
 
+  const startPulse = () => {
+    trackProductEvent('pulse_opened', { source: 'home' });
+    navigation.navigate('Pulso', { source: 'home' });
+  };
+
   const openExplorationArea = area => {
     if (area.eventName) {
       trackProductEvent(area.eventName, { source: 'home' });
@@ -185,6 +206,15 @@ export default function Inicio({ navigation }) {
           >
             <Text style={styles.heroActionText}>Interpretar un sueño</Text>
             <AppIcon name="arrowRight" size={19} color="#172033" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityLabel="Hacer mi Pulso diario"
+            accessibilityRole="button"
+            onPress={startPulse}
+            style={styles.heroSecondaryAction}
+          >
+            <AppIcon name="pulse" size={18} color={colors.lavender} />
+            <Text style={styles.heroSecondaryActionText}>Hacer mi Pulso</Text>
           </TouchableOpacity>
         </View>
 
@@ -450,6 +480,19 @@ const createStyles = colors => StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   heroActionText: { color: '#172033', fontSize: 16, fontWeight: '800' },
+  heroSecondaryAction: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    marginTop: spacing.lg,
+    paddingVertical: spacing.xs,
+  },
+  heroSecondaryActionText: {
+    color: colors.lavender,
+    fontSize: 14,
+    fontWeight: '800',
+    marginLeft: spacing.sm,
+  },
   explorationHeader: { marginTop: spacing.xxl },
   explorationGrid: {
     flexDirection: 'row',

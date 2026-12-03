@@ -6,7 +6,7 @@ Lunentra
 
 ## Descripción breve
 
-Explora sueños, patrones emocionales, astrología china y numerología simbólica.
+Explora sueños, patrones emocionales, astrología china, numerología y tu cielo personal.
 
 ## Descripción completa
 
@@ -25,20 +25,23 @@ Con Lunentra puedes:
 • Calcular tu animal, elemento y carta china con hora opcional.
 • Consultar una lectura general y un horóscopo chino diario base compartido por signo, con un matiz elemental calculado localmente y un historial de notas opcionales.
 • Crear una carta numerológica pitagórica auditable y consultar ciclos anuales, mensuales y diarios con microacciones, reflexiones cifradas y revisión semanal.
+• Hacer un Pulso diario de menos de un minuto, probar una microacción y comprobar si ayudó.
+• Calcular localmente una carta tropical y observar un tránsito personal diario sin presentar predicciones como hechos.
+• Revisar un Espejo mensual que cruza únicamente los registros y fechas que hayas confirmado.
 • Acceder con Google o correo electrónico, o probar la app como invitado.
 • Controlar el consentimiento de IA, las copias privadas y el borrado de tus datos o tu cuenta.
 
 Privacidad bajo tu control
 
-El historial, el perfil, los datos natales, los nombres y reflexiones usados para numerología, las emociones y los análisis se almacenan cifrados en tu dispositivo y no se sincronizan automáticamente. Con una cuenta puedes activar por separado una copia privada del diario y otra del contexto personal para recuperarlos. La numerología se calcula en el dispositivo y su IA opcional recibe solo los números derivados y el enfoque elegido, nunca las reflexiones diarias. Solo se envían datos a la IA cuando aceptas usar una función que los necesita. Puedes cambiar estas decisiones desde la configuración.
+El historial, el perfil, los datos natales, los nombres, pulsos, cartas locales y reflexiones se almacenan cifrados en tu dispositivo y no se sincronizan automáticamente. Con una cuenta puedes activar por separado una copia privada del diario y otra del contexto personal para recuperarlos; Pulso y Cielo personal permanecen actualmente solo en el dispositivo. La numerología y Cielo personal se calculan localmente. La IA numerológica opcional recibe solo los números derivados y el enfoque elegido, nunca las reflexiones diarias. Solo se envían datos a la IA cuando aceptas usar una función que los necesita. Puedes cambiar estas decisiones desde la configuración.
 
 Lunentra ofrece funciones gratuitas y un plan Premium con opciones mensual y anual. Las suscripciones se renuevan automáticamente y pueden administrarse o cancelarse desde Google Play.
 
-Lunentra es una herramienta de bienestar y reflexión personal. El horóscopo chino y la numerología son contenidos culturales y simbólicos: no prueban rasgos, no predicen hechos ni deben dirigir decisiones importantes. Lunentra no ofrece asesoramiento médico, psicológico ni terapéutico, y no sustituye la atención de un profesional cualificado.
+Lunentra es una herramienta de bienestar y reflexión personal. El horóscopo chino, la numerología y Cielo personal son contenidos culturales y simbólicos: no prueban rasgos, no predicen hechos ni deben dirigir decisiones importantes. Pulso no es una herramienta clínica y el Espejo mensual no establece causalidad. Lunentra no ofrece asesoramiento médico, psicológico ni terapéutico, y no sustituye la atención de un profesional cualificado.
 
 ## Notas de la próxima versión de prueba
 
-La numerología incorpora números compuestos, una explicación más completa de la carta, ciclos personales diarios y mensuales, microacciones, reflexiones locales, revisión semanal y recordatorio opcional. También se aclara la diferencia entre Año Nuevo lunar y Li Chun al crear la carta china.
+Pulso diario incorpora microacciones y revisión semanal. Cielo personal añade carta tropical, tránsitos y diario de resonancia calculados localmente. El nuevo Espejo mensual conecta las observaciones confirmadas sin afirmar causalidad.
 
 ## Datos de contacto y enlaces
 

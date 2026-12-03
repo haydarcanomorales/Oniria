@@ -31,6 +31,8 @@ import {
 import { useDreamReminders } from './reminders/useDreamReminders';
 import { useChineseHoroscopeReminder } from './reminders/useChineseHoroscopeReminder';
 import { useNumerologyReminder } from './reminders/useNumerologyReminder';
+import { usePulseReminder } from './reminders/usePulseReminder';
+import { usePersonalSkyReminder } from './reminders/usePersonalSkyReminder';
 
 const SPLASH_ICON = require('../assets/splash-icon-light.png');
 
@@ -170,6 +172,8 @@ function AppContent() {
   const dreamReminders = useDreamReminders(user);
   const chineseHoroscopeReminder = useChineseHoroscopeReminder(user);
   const numerologyReminder = useNumerologyReminder(user);
+  const pulseReminder = usePulseReminder(user);
+  const personalSkyReminder = usePersonalSkyReminder(user);
   const { colors, isDark, isReady } = useAppTheme();
 
   useEffect(() => {
@@ -280,6 +284,8 @@ function AppContent() {
                   dreamReminders={dreamReminders}
                   chineseHoroscopeReminder={chineseHoroscopeReminder}
                   numerologyReminder={numerologyReminder}
+                  pulseReminder={pulseReminder}
+                  personalSkyReminder={personalSkyReminder}
                   deleteAccount={deleteAccount}
                 />
 

@@ -69,6 +69,14 @@ const PRODUCT_EVENT_NAMES = new Set([
   "numerology_reading_completed",
   "numerology_daily_opened",
   "numerology_reflection_saved",
+  "pulse_opened",
+  "pulse_observation_completed",
+  "pulse_saved",
+  "personal_sky_opened",
+  "personal_sky_profile_saved",
+  "personal_sky_daily_opened",
+  "personal_sky_reflection_saved",
+  "integrated_review_opened",
   "dream_interpretation_completed",
   "guest_demo_completed",
   "home_primary_cta_clicked",
@@ -108,6 +116,7 @@ const PRODUCT_EVENT_PROPERTY_NAMES = new Set([
   "hasPreferredName",
   "lifePath",
   "readingSource",
+  "actionCompleted",
 ]);
 const PRODUCT_EVENT_HOURLY_LIMIT = 120;
 const AI_CONTENT_REPORT_FEATURES = new Set([

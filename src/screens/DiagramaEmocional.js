@@ -521,6 +521,24 @@ export default function DiagramaEmocional() {
         evidencia y decidir qué tiene sentido para ti.
       </Text>
 
+      <TouchableOpacity
+        accessibilityLabel="Abrir Espejo mensual"
+        accessibilityRole="button"
+        onPress={() => navigation.navigate('EspejoMensual')}
+        style={styles.monthlyMirrorCard}
+      >
+        <View style={styles.monthlyMirrorIcon}>
+          <AppIcon name="chart" size={20} color={colors.primary} />
+        </View>
+        <View style={styles.monthlyMirrorCopy}>
+          <Text style={styles.monthlyMirrorTitle}>Espejo mensual</Text>
+          <Text style={styles.monthlyMirrorText}>
+            Reúne Pulso, sueños y lecturas que tú confirmaste.
+          </Text>
+        </View>
+        <AppIcon name="arrowRight" size={18} color={colors.primary} />
+      </TouchableOpacity>
+
       <View style={styles.analysisSection}>
         <View style={styles.analysisHeading}>
           <View style={styles.analysisIcon}>
@@ -680,6 +698,28 @@ const createStyles = colors => StyleSheet.create({
   eyebrow: { ...typography.eyebrow, color: colors.primary },
   title: { ...typography.title, color: colors.ink, marginTop: spacing.sm },
   subtitle: { ...typography.body, color: colors.muted, marginTop: spacing.sm },
+  monthlyMirrorCard: {
+    alignItems: 'center',
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    flexDirection: 'row',
+    marginTop: spacing.xl,
+    padding: spacing.md,
+  },
+  monthlyMirrorIcon: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    height: 40,
+    justifyContent: 'center',
+    marginRight: spacing.md,
+    width: 40,
+  },
+  monthlyMirrorCopy: { flex: 1, marginRight: spacing.sm },
+  monthlyMirrorTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  monthlyMirrorText: { color: colors.muted, fontSize: 11, marginTop: 3 },
   chartSection: { alignItems: 'center', marginTop: spacing.xl },
   chartNote: {
     color: colors.muted,
